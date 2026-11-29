@@ -55,17 +55,17 @@
       "username": "alice", "enabled": true, "emailVerified": true,
       "email": "alice@${DOMAIN}", "firstName": "Alice", "lastName": "Admin",
       "credentials": [{"type": "password", "value": "${ALICE_PASSWORD}", "temporary": false}],
-      "realmRoles": ["mcp-user", "mcp-admin"]
+      "realmRoles": ["default-roles-mcp", "mcp-user", "mcp-admin"]
     },
     {
       "username": "bob", "enabled": true, "emailVerified": true,
       "email": "bob@${DOMAIN}", "firstName": "Bob", "lastName": "Builder",
       "credentials": [{"type": "password", "value": "${BOB_PASSWORD}", "temporary": false}],
-      "realmRoles": ["mcp-user"]
+      "realmRoles": ["default-roles-mcp", "mcp-user"]
     },
     {
       "username": "service-account-ci", "enabled": true, "serviceAccountClientId": "ci",
-      "realmRoles": ["mcp-user"]
+      "realmRoles": ["default-roles-mcp", "mcp-user"]
     }
   ],
   "clients": [

@@ -35,10 +35,29 @@ on every run, so a rebuild keeps the same alice/bob passwords, client secrets an
   issuer flips between internal and public URLs and tokens fail verification.
 - **JWKS over the cluster network, issuer public.** `mcpAuthentication.jwks.url` points at the in-cluster Keycloak
   service while `issuer` stays `https://auth.<domain>/realms/mcp`: no hairpin through Cloudflare, same keys.
-- **Dynamic client registration is proxied, not real.** The gateway's registration endpoint hands every MCP client the
-  pre-registered public PKCE client (`clientId: agentgateway`), so the audience mapper applies to all of them and
-  Keycloak's "Trusted Hosts"/"Consent Required" registration policies never get in the way. Redirect URIs
-  `http://localhost:*` and `http://127.0.0.1:*` are prefix matches in Keycloak, which covers Claude Code's random port.
+- **Do not let the gateway pose as the authorization server.** agentgateway can proxy Keycloak's metadata and hand out
+  a pre-registered client from its own registration endpoint, but then the metadata says `issuer: https://mcp…/mcp`
+  while Keycloak returns `iss=https://auth…/realms/mcp` on the authorization response, and Claude Code stops with
+  "Issuer mismatch (RFC 9207)". Fix: `resourceMetadata.authorizationServers: [<Keycloak issuer>]`, so clients talk to
+  Keycloak directly, plus two realm settings so *dynamically registered* clients work too: a realm-default client scope
+  (`mcp-audience`) carrying the audience mapper, and the anonymous "Trusted Hosts" registration policy with
+  `host-sending-registration-request-must-match=false`, `client-uris-must-match=true` and the client hosts
+  (`localhost`, `127.0.0.1`, `claude.ai`, `claude.com`) listed. Keycloak insists that at least one of the two checks stays on.
+- **Imported users lose the default role.** Users created from the realm JSON with explicit `realmRoles` do not get
+  `default-roles-mcp`, which carries `offline_access`; Claude Code asks for `offline_access` and the token exchange fails
+  with "Offline tokens not allowed for the user or client". List `default-roles-mcp` in every user's roles.
+- **Keycloak SSO hides the login form.** A second OAuth flow in the same browser profile skips straight to the callback;
+  for a recording that should show the form, clear the `auth.<domain>` cookies first (the demo does).
+- **Claude Code specifics.** `claude mcp login <name>` needs a console (not a pipe) and opens the default browser;
+  non-interactive `claude -p` needs `--allowedTools "mcp__<name>__*"` or every tool is refused by permission.
+- **Autopilot nodes cannot pull from Artifact Registry by default.** The org policy strips the default compute
+  identity's grants, so `ErrImagePull` until `roles/artifactregistry.reader` is granted on the repo (now in Terraform).
+- **Rancher does not run on Autopilot.** Its leader election creates a Lease in `kube-system`; GKE Warden denies
+  writes to managed namespaces, so the pod never becomes ready (after the 1 GiB ephemeral-storage eviction and the
+  2-minute startup probe were already fixed). Headlamp is the cluster UI instead; token in Secret Manager `headlamp-token`.
+- **Negative DNS caching.** Probing `auth.<domain>` seconds before its CNAME existed cached NXDOMAIN at the office
+  resolver for the SOA minimum (30 min); Cloudflare's own resolver was fine. Create the records, then probe.
+- **Cloudflare returns 403 to python-urllib.** Set a User-Agent on scripted calls to the console (httpx was fine).
 - **FastMCP identity.** Servers read `x-user-sub/email/name` that the gateway adds with a `transformations.request.add`
   policy (CEL `jwt.sub` etc.) and fall back to decoding the forwarded bearer token for roles; they never verify
   signatures themselves because the gateway already did and nothing else can reach them.

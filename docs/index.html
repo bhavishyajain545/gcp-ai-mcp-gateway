@@ -21,7 +21,7 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;pa
 </style></head>
 <body><div class="wrap">
 <h1>MCP gateway with identity<small>one door for every MCP client · four checks · every call on the record · GKE Autopilot behind a Cloudflare Tunnel</small></h1>
-<div class="row"><span class="pill"><b>agentgateway</b> v1.7</span><span class="pill"><b>Keycloak</b> OAuth 2.1 + PKCE</span><span class="pill"><b>CEL</b> per tool × role</span><span class="pill"><b>approvals</b> console</span><span class="pill"><b>ledger</b> Postgres + BigQuery</span><span class="pill"><b>Cloud Trace</b></span><span class="pill"><b>Cloudflare Tunnel</b></span><span class="pill"><b>Rancher</b></span></div>
+<div class="row"><span class="pill"><b>agentgateway</b> v1.7</span><span class="pill"><b>Keycloak</b> OAuth 2.1 + PKCE</span><span class="pill"><b>CEL</b> per tool × role</span><span class="pill"><b>approvals</b> console</span><span class="pill"><b>ledger</b> Postgres + BigQuery</span><span class="pill"><b>Cloud Trace</b></span><span class="pill"><b>Cloudflare Tunnel</b></span><span class="pill"><b>Headlamp</b> cluster UI</span></div>
 <p>Repo: <a href="https://github.com/bhavishyajain545/gcp-ai-mcp-gateway">github.com/bhavishyajain545/gcp-ai-mcp-gateway</a> · rebuild runbook: <a href="https://github.com/bhavishyajain545/gcp-ai-mcp-gateway/blob/main/REBUILD.md">REBUILD.md</a></p>
 
 <h2>Demo (narrated)</h2>
@@ -70,8 +70,9 @@ python drills/mcpctl.py tools --as bob                                   # the d
 <li><b>Authorise at the door, approve at the tool.</b> Roles are a gateway concern (CEL, before any server); approvals are a tool concern (the exact arguments matter). Mixing the two makes either the gateway stateful or the servers role-aware.</li>
 <li><b>Two ledgers are better than one.</b> The gateway's access log (what entered) and the servers' audit rows (what was decided) are written by different components; when their counts match you can trust both, when they drift you know where to look.</li>
 <li><b>A tunnel removed a quarter of the Terraform.</b> Global IP, Certificate Manager, DNS authorisations and a GKE Gateway all went away; the cluster has no public entry point at all.</li>
-<li><b>Autopilot limits equal requests.</b> Rancher's 1 GiB default ephemeral storage evicted the pod within a minute; set ephemeral-storage and memory explicitly for anything that writes locally.</li>
+<li><b>Autopilot says no to Rancher.</b> Its leader election creates a Lease in <code>kube-system</code>, a managed namespace Autopilot refuses to write to; after an hour of evictions and probe tuning the honest answer was Headlamp, which needs nothing special.</li>
+<li><b>RFC 9207 bit first.</b> The gateway can proxy the authorization-server metadata and claim to be the issuer, but Keycloak stamps its own <code>iss</code> on the authorization response and Claude Code refuses the mismatch. Pointing <code>authorization_servers</code> straight at Keycloak, with a realm-default client scope carrying the audience mapper, made both pre-registered and dynamically registered clients work.</li>
 </ul>
 
-<div class="foot">Part of the GCP AI-platform series by Bhavishya Jain · <a href="https://portfolio.futurnex.io">portfolio.futurnex.io</a> · Keycloak and Rancher are reached only through the tunnel; nothing here has a public IP.</div>
+<div class="foot">Part of the GCP AI-platform series by Bhavishya Jain · <a href="https://portfolio.futurnex.io">portfolio.futurnex.io</a> · Keycloak, the console and Headlamp are reached only through the tunnel; nothing here has a public IP.</div>
 </div></body></html>
