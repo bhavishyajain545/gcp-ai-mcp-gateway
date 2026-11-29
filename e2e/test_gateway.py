@@ -2,7 +2,6 @@
 destructive tool for a plain user, and, when admin credentials are present, the full approval loop."""
 from __future__ import annotations
 
-import asyncio
 import os
 import re
 import sys
@@ -45,7 +44,7 @@ def test_realm_discovery():
 
 @pytest.fixture(scope="module")
 def ci_tools():
-    return asyncio.run(mcpctl.list_tools(mcpctl.token("ci")))
+    return mcpctl.list_tools(mcpctl.token("ci"))
 
 
 def test_user_sees_read_tools_only(ci_tools):
@@ -61,7 +60,7 @@ def test_github_server_is_multiplexed(ci_tools):
 
 def test_read_tool_and_pii_masking():
     tok = mcpctl.token("ci")
-    text, is_err, _ = asyncio.run(mcpctl.call_tool(tok, "query_readonly", {"sql": "select name, email, phone from customers order by id limit 5"}))
+    text, is_err, _ = mcpctl.call_tool(tok, "query_readonly", {"sql": "select name, email, phone from customers order by id limit 5"})
     assert not is_err, text
     assert "***@" in text and not re.search(r"[a-z0-9.]{3,}@example\.in", text)
     assert "+91 *****" in text and not re.search(r"\+91 9\d{4} \d{5}", text)
@@ -70,7 +69,7 @@ def test_read_tool_and_pii_masking():
 def test_destructive_tool_refused_for_plain_user():
     tok = mcpctl.token("ci")
     with pytest.raises(Exception) as exc:
-        text, is_err, _ = asyncio.run(mcpctl.call_tool(tok, "run_migration", {"sql": "select 1"}))
+        text, is_err, _ = mcpctl.call_tool(tok, "run_migration", {"sql": "select 1"})
         if is_err:
             raise RuntimeError(text)
     assert exc.value is not None
@@ -80,13 +79,13 @@ def test_destructive_tool_refused_for_plain_user():
 def test_admin_approval_loop():
     tok = mcpctl.token("alice")
     args = {"namespace": "demo-apps", "name": "shop-web", "replicas": 2}
-    text, is_err, _ = asyncio.run(mcpctl.call_tool(tok, "scale_deployment", args))
+    text, is_err, _ = mcpctl.call_tool(tok, "scale_deployment", args)
     assert "APPROVAL" in text, text
     aid = re.search(r"\b(A-[0-9a-f]{6})\b", text).group(1)
     t0 = time.perf_counter()
     r = httpx.post(f"{CONSOLE}/api/approvals/{aid}/approve", headers={"Authorization": f"Bearer {tok}"}, timeout=30)
     assert r.status_code == 200, r.text
-    text2, is_err2, _ = asyncio.run(mcpctl.call_tool(tok, "scale_deployment", args))
+    text2, is_err2, _ = mcpctl.call_tool(tok, "scale_deployment", args)
     assert not is_err2 and f"[approved as {aid}]" in text2, text2
     assert time.perf_counter() - t0 < 30
 
