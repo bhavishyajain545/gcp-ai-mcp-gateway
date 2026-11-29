@@ -1,0 +1,183 @@
+1
+00:00:00,300 --> 00:00:09,168
+Every MCP client in this company, Claude Code, Claude Desktop, n8n, the CI, talks to one endpoint and never to a server directly.
+
+2
+00:00:09,168 --> 00:00:20,374
+Behind that door, agentgateway multiplexes four MCP servers: three in-house ones for the database, the cluster and the cloud project, and GitHub's official server.
+
+3
+00:00:20,374 --> 00:00:22,780
+Four checks stand in front of them.
+
+4
+00:00:22,780 --> 00:00:29,380
+Identity: the gateway is an OAuth 2.1 resource server, and Keycloak is the authorization server.
+
+5
+00:00:29,380 --> 00:00:32,611
+Authorisation: CEL rules per tool and per role.
+
+6
+00:00:32,611 --> 00:00:37,492
+Approval: destructive tools park the exact call until an admin decides.
+
+7
+00:00:37,492 --> 00:00:44,573
+And record: personal data is masked on the way out, and every decision lands in a ledger, with a trace.
+
+8
+00:00:44,573 --> 00:00:51,516
+It all runs on one GKE Autopilot cluster behind a Cloudflare Tunnel, so nothing here has a public IP.
+
+9
+00:01:02,662 --> 00:01:04,537
+Let me connect the real client.
+
+10
+00:01:04,537 --> 00:01:07,077
+Claude Code gets the URL and nothing else.
+
+11
+00:01:07,077 --> 00:01:15,787
+The first call is refused with a four-oh-one that carries the protected-resource metadata; the client discovers Keycloak, and opens the browser.
+
+12
+00:01:15,787 --> 00:01:16,937
+I sign in as alice.
+
+13
+00:01:16,937 --> 00:01:26,675
+Keycloak returns the code with its issuer, Claude Code checks it, exchanges it with PKCE, and the gateway sees a token with the right audience and alice's roles.
+
+14
+00:01:26,675 --> 00:01:35,566
+From here on, the tools are just there: I ask Claude Code about the operations database, and the answer comes through the door, under alice's name.
+
+15
+00:01:46,486 --> 00:01:48,634
+Second check, authorisation.
+
+16
+00:01:48,634 --> 00:01:50,859
+Same gateway, two identities.
+
+17
+00:01:50,859 --> 00:02:00,755
+Bob has the user role: he sees thirty-three tools, and the four destructive ones are not among them; the list itself is filtered.
+
+18
+00:02:00,755 --> 00:02:03,517
+Alice, the admin, sees thirty-seven.
+
+19
+00:02:03,517 --> 00:02:10,805
+When bob calls a destructive tool anyway, the gateway refuses before any server hears about it.
+
+20
+00:02:10,805 --> 00:02:16,942
+The rules are CEL, four lines, next to the configuration that names the servers.
+
+21
+00:02:19,059 --> 00:02:21,859
+The model should get answers, not personal data.
+
+22
+00:02:21,859 --> 00:02:31,423
+Bob asks for customer rows; the server answers; the redactor masks e-mail, phone, PAN and card numbers before the text leaves the server, and counts what it masked.
+
+23
+00:02:31,423 --> 00:02:36,381
+The database still holds the real values, as the query from inside the cluster shows.
+
+24
+00:02:36,381 --> 00:02:41,163
+The masks are a column in the ledger, so the number is not a claim, it is a count.
+
+25
+00:02:43,283 --> 00:02:44,659
+Third check, the human.
+
+26
+00:02:44,659 --> 00:02:47,591
+Alice asks for a rolling restart of a deployment.
+
+27
+00:02:47,591 --> 00:02:53,635
+The tool is destructive, so the server parks the exact call as a request and tells the model to wait.
+
+28
+00:02:53,635 --> 00:02:56,926
+The console shows it to the admins; I approve it there.
+
+29
+00:02:56,926 --> 00:03:02,192
+The same call, with the same arguments, now executes once, and the approval is consumed.
+
+30
+00:03:02,192 --> 00:03:05,183
+A different argument would be a different request.
+
+31
+00:03:05,183 --> 00:03:09,851
+The seconds from request to execution are printed, and they are the real ones.
+
+32
+00:03:20,251 --> 00:03:21,944
+Fourth check, the record.
+
+33
+00:03:21,944 --> 00:03:32,172
+The console reads the servers' ledger: calls by decision, by tool, by user, the latency percentiles, the masks, the approvals and how long they waited.
+
+34
+00:03:32,172 --> 00:03:44,229
+Next to it, the gateway's own access log, which Cloud Logging routes into BigQuery: every method, every target, every duration, written by a different component than the servers.
+
+35
+00:03:44,229 --> 00:03:47,277
+When the two counts agree you can trust both.
+
+36
+00:03:47,277 --> 00:03:49,987
+And every call is a span in Cloud Trace.
+
+37
+00:03:52,091 --> 00:03:53,761
+The rest of the platform.
+
+38
+00:03:53,761 --> 00:04:01,311
+GitHub's official MCP server runs as a stdio process inside the gateway pod and answers behind the same identity.
+
+39
+00:04:01,311 --> 00:04:09,262
+Headlamp is the cluster's UI, reached through the tunnel like everything else, because Rancher cannot run on Autopilot.
+
+40
+00:04:09,262 --> 00:04:26,099
+And the pipeline: on every push and every morning, GitHub Actions runs the unit tests and then nine live conformance checks against the door: the challenge, the metadata, the filtered tool lists, the masking, the refusal, the approval loop, the ledger.
+
+41
+00:04:28,181 --> 00:04:29,598
+What does the door cost?
+
+42
+00:04:29,598 --> 00:04:44,065
+Measured from inside the cluster, a cheap tool call takes about fifty milliseconds straight to the server and about seventy through the gateway: identity, authorisation, header injection and tracing cost around twenty milliseconds at the median.
+
+43
+00:04:44,065 --> 00:04:52,037
+From a laptop in India, through Cloudflare and the tunnel to Iowa, the same call is about a second; that is geography, not the gateway.
+
+44
+00:04:53,653 --> 00:05:11,885
+Everything shown is in the repository: the gateway configuration with its rules, the Keycloak realm, the three servers with the approval and redaction library and its tests, the console, the Terraform for the cluster, the tunnel, the drills with their numbers, the conformance pipeline, and the teardown.
+
+45
+00:05:11,885 --> 00:05:18,662
+The next projects of this series, the LLM router, the n8n hub, the incident copilot, all enter through this door.
+
+46
+00:05:18,662 --> 00:05:19,861
+Thanks for watching.

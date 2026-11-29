@@ -1,0 +1,47 @@
+[
+  {
+    "title": "Architecture",
+    "start": 0.3,
+    "end": 61.31
+  },
+  {
+    "title": "Connect",
+    "start": 62.66,
+    "end": 105.36
+  },
+  {
+    "title": "RBAC",
+    "start": 106.49,
+    "end": 137.95
+  },
+  {
+    "title": "PII",
+    "start": 139.06,
+    "end": 162.17
+  },
+  {
+    "title": "Approval",
+    "start": 163.28,
+    "end": 199.65
+  },
+  {
+    "title": "Ledger",
+    "start": 200.25,
+    "end": 231.0
+  },
+  {
+    "title": "Platform",
+    "start": 232.09,
+    "end": 267.11
+  },
+  {
+    "title": "Latency",
+    "start": 268.18,
+    "end": 293.05
+  },
+  {
+    "title": "Wrap-up",
+    "start": 293.65,
+    "end": 322.13
+  }
+]

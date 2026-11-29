@@ -140,21 +140,21 @@ def index(request: Request):
     with db() as conn:
         pending = conn.execute("SELECT * FROM approvals WHERE status='pending' ORDER BY created_at DESC").fetchall()
         recent = conn.execute("SELECT * FROM audit_log ORDER BY ts DESC LIMIT 25").fetchall()
-    return templates.TemplateResponse("index.html", ctx(request, pending=pending, recent=recent, s=stats()))
+    return templates.TemplateResponse(request, "index.html", ctx(request, pending=pending, recent=recent, s=stats()))
 
 
 @app.get("/partials/pending", response_class=HTMLResponse)
 def partial_pending(request: Request):
     with db() as conn:
         pending = conn.execute("SELECT * FROM approvals WHERE status='pending' ORDER BY created_at DESC").fetchall()
-    return templates.TemplateResponse("_pending.html", ctx(request, pending=pending))
+    return templates.TemplateResponse(request, "_pending.html", ctx(request, pending=pending))
 
 
 @app.get("/approvals", response_class=HTMLResponse)
 def approvals(request: Request):
     with db() as conn:
         rows = conn.execute("SELECT * FROM approvals ORDER BY created_at DESC LIMIT 100").fetchall()
-    return templates.TemplateResponse("approvals.html", ctx(request, rows=rows))
+    return templates.TemplateResponse(request, "approvals.html", ctx(request, rows=rows))
 
 
 @app.get("/approvals/{aid}", response_class=HTMLResponse)
@@ -164,7 +164,7 @@ def approval(request: Request, aid: str):
         trail = conn.execute("SELECT * FROM audit_log WHERE approval_id=%s ORDER BY ts", (aid,)).fetchall()
     if not row:
         raise HTTPException(404, "no such request")
-    return templates.TemplateResponse("approval.html", ctx(request, row=row, trail=trail))
+    return templates.TemplateResponse(request, "approval.html", ctx(request, row=row, trail=trail))
 
 
 def decide(aid: str, status: str, who: dict[str, Any], reason: str = "") -> dict[str, Any]:
@@ -214,7 +214,7 @@ def audit(request: Request, limit: int = 100, tool: str = "", decision: str = ""
     q += " ORDER BY ts DESC LIMIT %s"; params.append(max(1, min(limit, 1000)))
     with db() as conn:
         rows = conn.execute(q, params).fetchall()
-    return templates.TemplateResponse("audit.html", ctx(request, rows=rows, tool=tool, decision=decision, limit=limit))
+    return templates.TemplateResponse(request, "audit.html", ctx(request, rows=rows, tool=tool, decision=decision, limit=limit))
 
 
 @app.get("/api/stats")

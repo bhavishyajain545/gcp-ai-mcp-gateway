@@ -1,0 +1,7 @@
+{
+ "latency": "tool call p50 / p95 through the door (in-cluster): 78 / 519 ms \u00b7 gateway overhead \u2248 31 ms",
+ "laptop": "from a laptop via Cloudflare: p50 888 ms",
+ "audit": "PII values masked: 88 \u00b7 ledger rows 280 vs gateway tools/call rows 213",
+ "oauth": "OAuth sign-in \u2192 token 42 s \u00b7 first tool answer from Claude Code 16 s",
+ "approval": "approval round-trip (request \u2192 admin \u2192 executed): 124 s"
+}

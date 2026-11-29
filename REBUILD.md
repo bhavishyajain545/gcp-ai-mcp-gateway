@@ -43,6 +43,8 @@ on every run, so a rebuild keeps the same alice/bob passwords, client secrets an
   (`mcp-audience`) carrying the audience mapper, and the anonymous "Trusted Hosts" registration policy with
   `host-sending-registration-request-must-match=false`, `client-uris-must-match=true` and the client hosts
   (`localhost`, `127.0.0.1`, `claude.ai`, `claude.com`) listed. Keycloak insists that at least one of the two checks stays on.
+  Third setting: the anonymous "Allowed Client Scopes" policy must list `offline_access` (Claude Code registers with
+  `scope: openid profile email offline_access`; otherwise "Not permitted to use specified clientScope", HTTP 403).
 - **Imported users lose the default role.** Users created from the realm JSON with explicit `realmRoles` do not get
   `default-roles-mcp`, which carries `offline_access`; Claude Code asks for `offline_access` and the token exchange fails
   with "Offline tokens not allowed for the user or client". List `default-roles-mcp` in every user's roles.

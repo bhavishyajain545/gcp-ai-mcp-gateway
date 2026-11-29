@@ -245,10 +245,10 @@ async def main() -> None:
         headlamp_tab = await demo.new_tab(f"https://headlamp.{DOMAIN}/")
         try:
             tok = win(f"gcloud secrets versions access latest --secret headlamp-token --project {PROJECT}").strip().splitlines()[-1]
-            await headlamp_tab.wait_for_selector("input", timeout=20000)
-            await headlamp_tab.fill("input[type=password], input[name=token], input", tok)
-            await headlamp_tab.get_by_role("button", name=re.compile("auth", re.I)).click()
-            await asyncio.sleep(3)
+            await headlamp_tab.wait_for_selector("[role=dialog] input", timeout=20000)
+            await headlamp_tab.fill("[role=dialog] input", tok)
+            await headlamp_tab.press("[role=dialog] input", "Enter")
+            await asyncio.sleep(4)
             await headlamp_tab.goto(f"https://headlamp.{DOMAIN}/c/main/pods?namespace=mcp", wait_until="commit")
         except Exception as exc:
             print("  ! headlamp sign-in:", type(exc).__name__, str(exc)[:80])
@@ -298,14 +298,22 @@ async def main() -> None:
         t_login = time.time()
         proc = subprocess.Popen(f'claude mcp login ops > "{log}" 2>&1', shell=True, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=si)
         url = ""
-        for _ in range(40):
+        for _ in range(120):
             await asyncio.sleep(0.5)
             if log.exists():
-                mm = re.search(r"https://auth\.[^\s]+", log.read_text(encoding="utf-8", errors="ignore"))
+                txt = log.read_text(encoding="utf-8", errors="ignore")
+                mm = re.search(r"https://auth\.[^\s]+", txt)
                 if mm:
                     url = mm.group(0)
                     break
-        await page.evaluate("(o) => window.__output(o)", "Starting authentication for \"ops\"…\nOpening the browser at https://auth.jainosoft.com/realms/mcp/protocol/openid-connect/auth?client_id=…&code_challenge=…&redirect_uri=http://localhost:…/callback\nWaiting for authorization…")
+                if "Couldn't" in txt:
+                    break
+        if url:
+            await page.evaluate("(o) => window.__output(o)", "Starting authentication for \"ops\"…\nOpening the browser at https://auth.jainosoft.com/realms/mcp/protocol/openid-connect/auth?client_id=…&code_challenge=…&redirect_uri=http://localhost:…/callback\nWaiting for authorization…")
+        else:
+            txt = log.read_text(encoding="utf-8", errors="ignore") if log.exists() else "(no output)"
+            await page.evaluate("(o) => window.__output(o)", txt)
+            print("  ! claude mcp login printed no URL:", txt[-300:])
         await asyncio.sleep(1.0)
         if url and use_cdp:
             await demo._ctx.clear_cookies(domain=f"auth.{DOMAIN}")
@@ -331,13 +339,19 @@ async def main() -> None:
                 print("  ! keycloak sign-in:", type(exc).__name__, str(exc)[:100])
             await asyncio.sleep(2.2)
             await demo.capture(page)
-        for _ in range(40):
-            if log.exists() and "Authenticated" in log.read_text(encoding="utf-8", errors="ignore"):
+        done = False
+        for _ in range(60):
+            txt = log.read_text(encoding="utf-8", errors="ignore") if log.exists() else ""
+            if "Authenticated" in txt or "Couldn't" in txt:
+                done = "Authenticated" in txt
                 break
             await asyncio.sleep(0.5)
         oauth_s = time.time() - t_login
         measured["oauth"] = f"OAuth sign-in to first tool call: {oauth_s:.0f} s to the token"
-        await page.evaluate("(o) => window.__output(o)", f"Authenticated with \"ops\". Its tools are now available in Claude Code.   ({oauth_s:.1f} s from `claude mcp login` to the token)")
+        lines = [l for l in (log.read_text(encoding="utf-8", errors="ignore") if log.exists() else "").splitlines() if l.strip() and "SEP-2352" not in l]
+        last = lines[-1] if lines else "(no output)"
+        await page.evaluate("(o) => window.__output(o)", f"{last}   ({oauth_s:.1f} s from `claude mcp login` to the token)" if done else last)
+        print(f"  oauth done={done} in {oauth_s:.1f}s")
         await asyncio.sleep(0.6)
         lst = win("claude mcp list", timeout=90)
         await say_out(page, "claude mcp list", "\n".join(l for l in lst.splitlines() if "ops" in l) or lst)

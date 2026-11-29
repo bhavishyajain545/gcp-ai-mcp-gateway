@@ -10,6 +10,11 @@
   "ssoSessionIdleTimeout": 7200,
   "clientScopes": [
     {
+      "name": "openid", "protocol": "openid-connect",
+      "description": "Marker scope: dynamic registration requests that list `openid` must name an existing scope or the Allowed Client Scopes policy rejects them",
+      "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"}
+    },
+    {
       "name": "mcp-audience", "protocol": "openid-connect",
       "description": "Realm-default scope: every client, including dynamically registered MCP clients, mints aud=agentgateway",
       "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"},
@@ -38,7 +43,8 @@
       {"name": "Max Clients Limit", "providerId": "max-clients", "subType": "anonymous", "config": {"max-clients": ["200"]}},
       {"name": "Allowed Protocol Mapper Types", "providerId": "allowed-protocol-mappers", "subType": "anonymous",
        "config": {"allowed-protocol-mapper-types": ["oidc-full-name-mapper", "oidc-sha256-pairwise-sub-mapper", "oidc-address-mapper", "saml-user-property-mapper", "oidc-usermodel-property-mapper", "saml-role-list-mapper", "saml-user-attribute-mapper", "oidc-usermodel-attribute-mapper"]}},
-      {"name": "Allowed Client Scopes", "providerId": "allowed-client-templates", "subType": "anonymous", "config": {"allow-default-scopes": ["true"]}},
+      {"name": "Allowed Client Scopes", "providerId": "allowed-client-templates", "subType": "anonymous",
+       "config": {"allow-default-scopes": ["true"], "allowed-client-scopes": ["openid", "offline_access", "profile", "email", "roles", "web-origins", "acr", "basic", "mcp-audience", "address", "phone", "microprofile-jwt", "organization"]}},
       {"name": "Allowed Protocol Mapper Types", "providerId": "allowed-protocol-mappers", "subType": "authenticated",
        "config": {"allowed-protocol-mapper-types": ["oidc-full-name-mapper", "oidc-sha256-pairwise-sub-mapper", "oidc-address-mapper", "saml-user-property-mapper", "oidc-usermodel-property-mapper", "saml-role-list-mapper", "saml-user-attribute-mapper", "oidc-usermodel-attribute-mapper"]}},
       {"name": "Allowed Client Scopes", "providerId": "allowed-client-templates", "subType": "authenticated", "config": {"allow-default-scopes": ["true"]}}
