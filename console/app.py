@@ -92,7 +92,7 @@ def bq_gateway_calls(hours: int = 24) -> int | None:
         from google.cloud import bigquery
         sql = f"""SELECT COUNT(*) AS c FROM `{BQ_TABLE}`
                   WHERE timestamp > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL {hours} HOUR)
-                    AND SAFE.STRING(jsonPayload.mcp.method) = 'tools/call'"""
+                    AND jsonPayload.mcp_method_name = 'tools/call'"""
         return int(next(iter(bigquery.Client(project=PROJECT_ID).query(sql).result())).c)
     except Exception:
         return None

@@ -8,6 +8,42 @@
   "bruteForceProtected": true,
   "accessTokenLifespan": 1800,
   "ssoSessionIdleTimeout": 7200,
+  "clientScopes": [
+    {
+      "name": "mcp-audience", "protocol": "openid-connect",
+      "description": "Realm-default scope: every client, including dynamically registered MCP clients, mints aud=agentgateway",
+      "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"},
+      "protocolMappers": [
+        {
+          "name": "agentgateway-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {"included.client.audience": "agentgateway", "id.token.claim": "false", "access.token.claim": "true"}
+        }
+      ]
+    }
+  ],
+  "defaultDefaultClientScopes": ["role_list", "profile", "email", "roles", "web-origins", "acr", "basic", "mcp-audience"],
+  "components": {
+    "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy": [
+      {
+        "name": "Trusted Hosts", "providerId": "trusted-hosts", "subType": "anonymous",
+        "config": {
+          "host-sending-registration-request-must-match": ["false"],
+          "client-uris-must-match": ["true"],
+          "trusted-hosts": ["localhost", "127.0.0.1", "claude.ai", "claude.com", "www.claude.ai"]
+        }
+      },
+      {"name": "Consent Required", "providerId": "consent-required", "subType": "anonymous", "config": {}},
+      {"name": "Full Scope Disabled", "providerId": "scope", "subType": "anonymous", "config": {}},
+      {"name": "Max Clients Limit", "providerId": "max-clients", "subType": "anonymous", "config": {"max-clients": ["200"]}},
+      {"name": "Allowed Protocol Mapper Types", "providerId": "allowed-protocol-mappers", "subType": "anonymous",
+       "config": {"allowed-protocol-mapper-types": ["oidc-full-name-mapper", "oidc-sha256-pairwise-sub-mapper", "oidc-address-mapper", "saml-user-property-mapper", "oidc-usermodel-property-mapper", "saml-role-list-mapper", "saml-user-attribute-mapper", "oidc-usermodel-attribute-mapper"]}},
+      {"name": "Allowed Client Scopes", "providerId": "allowed-client-templates", "subType": "anonymous", "config": {"allow-default-scopes": ["true"]}},
+      {"name": "Allowed Protocol Mapper Types", "providerId": "allowed-protocol-mappers", "subType": "authenticated",
+       "config": {"allowed-protocol-mapper-types": ["oidc-full-name-mapper", "oidc-sha256-pairwise-sub-mapper", "oidc-address-mapper", "saml-user-property-mapper", "oidc-usermodel-property-mapper", "saml-role-list-mapper", "saml-user-attribute-mapper", "oidc-usermodel-attribute-mapper"]}},
+      {"name": "Allowed Client Scopes", "providerId": "allowed-client-templates", "subType": "authenticated", "config": {"allow-default-scopes": ["true"]}}
+    ]
+  },
   "roles": {
     "realm": [
       {"name": "mcp-user", "description": "May call read tools through the gateway"},

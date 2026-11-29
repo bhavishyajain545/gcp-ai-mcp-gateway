@@ -53,11 +53,12 @@ jobs:
           from google.cloud import bigquery
           p = os.environ["PROJECT_ID"]
           q = f"""SELECT COUNT(*) c FROM `{p}.audit.stdout` WHERE timestamp > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR)
-                  AND SAFE.STRING(jsonPayload.mcp.method) = 'tools/call'"""
+                  AND jsonPayload.mcp_method_name = 'tools/call'"""
           try:
               gw = int(next(iter(bigquery.Client(project=p).query(q).result())).c)
           except Exception as exc:
               print("gateway log not queryable yet:", str(exc)[:200]); gw = None
-          s = json.load(urllib.request.urlopen(f"https://console.{os.environ['DOMAIN']}/api/stats"))
+          req = urllib.request.Request(f"https://console.{os.environ['DOMAIN']}/api/stats", headers={"User-Agent": "conformance-ci/1.0"})
+          s = json.load(urllib.request.urlopen(req))
           print(f"gateway tools/call rows (BigQuery): {gw}   ledger rows (Postgres): {s['ledger_rows']}   pending: {s['pending']}")
           EOF

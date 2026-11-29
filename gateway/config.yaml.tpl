@@ -56,6 +56,9 @@ routes:
       clientId: agentgateway
       resourceMetadata:
         resource: https://mcp.${DOMAIN}/mcp
+        # Point clients straight at Keycloak (RFC 9207: the `iss` Keycloak returns must equal the metadata issuer the
+        # client discovered; the gateway's proxied metadata would claim to be the issuer itself and Claude Code refuses).
+        authorizationServers: ["https://auth.${DOMAIN}/realms/mcp"]
         scopesSupported: [openid, profile, email]
         bearerMethodsSupported: [header]
     mcpAuthorization:

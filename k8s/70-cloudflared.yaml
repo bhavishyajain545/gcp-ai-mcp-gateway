@@ -19,8 +19,8 @@ data:
       service: http://keycloak.mcp.svc.cluster.local:8080
     - hostname: console.${DOMAIN}
       service: http://console.mcp.svc.cluster.local:8080
-    - hostname: rancher.${DOMAIN}
-      service: http://rancher.cattle-system.svc.cluster.local:80
+    - hostname: headlamp.${DOMAIN}
+      service: http://headlamp.headlamp.svc.cluster.local:80
     - service: http_status:404
 ---
 apiVersion: apps/v1

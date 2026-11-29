@@ -8,12 +8,12 @@ PROJECT_ID="$(tfv project_id)" REGION="$(tfv region)" DOMAIN="$(tfv domain)"
 CLOUDFLARED="${CLOUDFLARED:-$HOME/bin/cloudflared}"
 echo "== workloads"
 if gcloud container clusters get-credentials ai-platform --region "$REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
-  helm uninstall rancher -n cattle-system --wait --timeout 5m 2>/dev/null || true
-  kubectl delete namespace mcp demo-apps cattle-system cattle-fleet-system --ignore-not-found --timeout=5m 2>/dev/null || true
+  helm uninstall headlamp -n headlamp --wait --timeout 5m 2>/dev/null || true
+  kubectl delete namespace mcp demo-apps headlamp --ignore-not-found --timeout=5m 2>/dev/null || true
 fi
 echo "== cloudflare tunnel + dns"
 if [ -x "$CLOUDFLARED" ] && [ -f "$HOME/.cloudflared/cert.pem" ]; then
-  for h in mcp auth console rancher; do
+  for h in mcp auth console headlamp; do
     $CLOUDFLARED tunnel route dns --overwrite-dns ai-platform "$h.$DOMAIN" >/dev/null 2>&1 || true   # make sure the record exists so we can find it
   done
   $CLOUDFLARED tunnel cleanup ai-platform >/dev/null 2>&1 || true

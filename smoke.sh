@@ -13,5 +13,5 @@ chk 200 "https://mcp.$DOMAIN/.well-known/oauth-authorization-server/mcp"
 chk 200 "https://auth.$DOMAIN/realms/mcp/.well-known/openid-configuration"
 chk 200 "https://console.$DOMAIN/health"
 chk 200 "https://console.$DOMAIN/api/stats"
-chk 200 "https://rancher.$DOMAIN/healthz"
+chk 200 "https://headlamp.$DOMAIN/"
 [ $fail = 0 ] && echo "SMOKE OK" || { echo "SMOKE FAILED"; exit 1; }

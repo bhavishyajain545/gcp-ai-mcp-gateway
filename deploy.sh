@@ -5,7 +5,7 @@
 #   ./deploy.sh images [TAG]    # build the 3 images with Cloud Build and roll the deployments to TAG
 #   ./deploy.sh tunnel          # create/route the Cloudflare tunnel (needs `cloudflared tunnel login` once) and run its pods
 #   ./deploy.sh apps            # MCP servers, agentgateway, console (re-templates config, rolls on change)
-#   ./deploy.sh rancher         # Rancher on the same cluster at https://rancher.<domain>
+#   ./deploy.sh headlamp        # cluster UI (Headlamp) at https://headlamp.<domain>
 set -euo pipefail
 cd "$(dirname "$0")"
 MODE="${1:-full}"
@@ -110,38 +110,48 @@ tunnel() {
   else
     k -n mcp get secret tunnel-credentials >/dev/null 2>&1 || { echo "no credentials file $CRED and no secret: delete the tunnel and re-run"; exit 1; }
   fi
-  for h in mcp auth console rancher; do $CLOUDFLARED tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$h.$DOMAIN" 2>&1 | grep -oE "(Added|already) .*|.*CNAME.*" | tail -1 || true; done
+  for h in mcp auth console headlamp; do $CLOUDFLARED tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$h.$DOMAIN" 2>&1 | grep -oE "(Added|already) .*|.*CNAME.*" | tail -1 || true; done
   export TUNNEL_CONFIG_SHA="$(envsubst "$SUB_VARS" < k8s/70-cloudflared.yaml | sha256sum | cut -c1-16)"
   apply_tpl k8s/70-cloudflared.yaml >/dev/null
   k -n mcp rollout status deploy/cloudflared --timeout=5m
-  echo "tunnel $TID -> mcp/auth/console/rancher.$DOMAIN"
+  echo "tunnel $TID -> mcp/auth/console/headlamp.$DOMAIN"
 }
 
-rancher() {
-  say "rancher (https://rancher.$DOMAIN)"
-  secrets
-  helm repo add rancher-stable https://releases.rancher.com/server-charts/stable >/dev/null 2>&1 || true
+# Cluster UI. Rancher cannot run on GKE Autopilot (its leader election creates a Lease in kube-system, which Autopilot's
+# managed-namespace policy denies), so the UI is Headlamp (CNCF), read through the same tunnel; sign in with the
+# service-account token kept in Secret Manager `headlamp-token`.
+headlamp() {
+  say "headlamp (https://headlamp.$DOMAIN)"
+  helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/ >/dev/null 2>&1 || true
   helm repo update >/dev/null
-  helm upgrade --install rancher rancher-stable/rancher --version 2.15.3 -n cattle-system --create-namespace \
-    --set hostname="rancher.$DOMAIN" --set tls=external --set ingress.enabled=false --set replicas=1 \
-    --set bootstrapPassword="$RANCHER_BOOTSTRAP" --set global.cattle.psp.enabled=false \
-    --set resources.requests.cpu=1 --set resources.requests.memory=2Gi --set resources.requests.ephemeral-storage=4Gi \
-    --set resources.limits.cpu=2 --set resources.limits.memory=2Gi --set resources.limits.ephemeral-storage=4Gi \
-    --set startupProbe.failureThreshold=90 --set startupProbe.periodSeconds=10 \
-    --wait --timeout 25m | tail -1
-  echo "rancher bootstrap password is RANCHER_BOOTSTRAP in Secret Manager platform-secrets"
+  helm upgrade --install headlamp headlamp/headlamp -n headlamp --create-namespace \
+    --set replicaCount=1 --set resources.requests.cpu=100m --set resources.requests.memory=128Mi --wait --timeout 10m | tail -1
+  if ! gcloud secrets describe headlamp-token --project "$PROJECT_ID" >/dev/null 2>&1; then
+    k -n headlamp apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: headlamp-admin-token
+  annotations:
+    kubernetes.io/service-account.name: headlamp
+type: kubernetes.io/service-account-token
+EOF
+    sleep 3
+    k -n headlamp get secret headlamp-admin-token -o jsonpath='{.data.token}' | base64 -d | gcloud secrets create headlamp-token --project "$PROJECT_ID" --replication-policy automatic --data-file - >/dev/null
+  fi
+  echo "headlamp sign-in token: gcloud secrets versions access latest --secret headlamp-token --project $PROJECT_ID"
 }
 
 case "$MODE" in
-  base)    creds; base ;;
-  images)  images "${2:-}" ; creds; apps ;;
-  apps)    creds; apps ;;
-  tunnel)  creds; tunnel ;;
-  rancher) creds; rancher ;;
+  base)     creds; base ;;
+  images)   images "${2:-}" ; creds; apps ;;
+  apps)     creds; apps ;;
+  tunnel)   creds; tunnel ;;
+  headlamp) creds; headlamp ;;
   full)
     say "terraform"
     terraform -chdir=terraform init -input=false >/dev/null
     terraform -chdir=terraform apply -input=false -auto-approve | tail -1
-    creds; base; images v1; apps; tunnel; rancher; ./smoke.sh ;;
+    creds; base; images v1; apps; headlamp; tunnel; ./smoke.sh ;;
   *) echo "unknown mode $MODE"; exit 2 ;;
 esac
