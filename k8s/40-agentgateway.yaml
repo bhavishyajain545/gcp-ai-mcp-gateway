@@ -10,6 +10,7 @@ spec:
   ports:
   - {name: mcp, port: 3000, targetPort: 3000}
   - {name: metrics, port: 15020, targetPort: 15020}
+  - {name: ui, port: 15010, targetPort: 15010}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -33,7 +34,7 @@ spec:
         - {name: SESSION_KEY, valueFrom: {secretKeyRef: {name: gateway-secrets, key: SESSION_KEY}}}
         - {name: GITHUB_PERSONAL_ACCESS_TOKEN, valueFrom: {secretKeyRef: {name: gateway-secrets, key: GITHUB_TOKEN, optional: true}}}
         - {name: RUST_LOG, value: info}
-        ports: [{containerPort: 3000}, {containerPort: 15020}]
+        ports: [{containerPort: 3000}, {containerPort: 15020}, {containerPort: 15010}]
         resources: {requests: {cpu: 250m, memory: 256Mi}, limits: {cpu: "1", memory: 512Mi}}
         readinessProbe: {tcpSocket: {port: 3000}, periodSeconds: 5}
         volumeMounts:

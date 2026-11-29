@@ -16,9 +16,15 @@ frontendPolicies:
 gateways:
   default:
     port: 3000
+  ui:
+    port: 15010   # agentgateway's own UI (config, MCP playground); cluster-internal only
+
+ui:
+  gateways: [ui]
 
 routes:
 - name: mcp
+  gateways: [default]
   matches:
   - path:
       exact: /mcp
