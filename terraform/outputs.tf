@@ -1,0 +1,9 @@
+output "project_number" { value = data.google_project.this.number }
+output "cluster_name" { value = google_container_cluster.platform.name }
+output "region" { value = var.region }
+output "registry" { value = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.apps.repository_id}" }
+output "wif_provider" { value = google_iam_workload_identity_pool_provider.github.name }
+output "ci_service_account" { value = google_service_account.ci.email }
+output "ops_cloud_sa" { value = google_service_account.ops_cloud.email }
+output "otel_sa" { value = google_service_account.otel.email }
+output "console_sa" { value = google_service_account.console.email }

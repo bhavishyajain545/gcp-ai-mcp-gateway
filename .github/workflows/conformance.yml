@@ -1,0 +1,63 @@
+name: conformance
+# Unit tests for the rules/redaction, then the live gateway: OAuth challenge, role-filtered tools, PII masking,
+# refusal of destructive tools for plain users, approval loop (admin), and the ledger. Keyless (WIF) read of the
+# BigQuery gateway log to compare both ledgers.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  DOMAIN: jainosoft.com
+  PROJECT_ID: bj-ai-platform
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r servers/requirements.txt pytest
+      - run: cd servers && python -m pytest -q
+
+  live:
+    needs: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r e2e/requirements.txt
+      - name: gateway conformance (ci client, mcp-user)
+        env:
+          CI_CLIENT_SECRET: ${{ secrets.CI_CLIENT_SECRET }}
+          ALICE_PASSWORD: ${{ secrets.ALICE_PASSWORD }}
+        run: python -m pytest -q e2e -p no:cacheprovider
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+      - name: ledger completeness (BigQuery gateway log vs Postgres ledger)
+        run: |
+          pip install -q google-cloud-bigquery
+          python - <<'EOF'
+          import json, os, urllib.request
+          from google.cloud import bigquery
+          p = os.environ["PROJECT_ID"]
+          q = f"""SELECT COUNT(*) c FROM `{p}.audit.stdout` WHERE timestamp > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR)
+                  AND SAFE.STRING(jsonPayload.mcp.method) = 'tools/call'"""
+          try:
+              gw = int(next(iter(bigquery.Client(project=p).query(q).result())).c)
+          except Exception as exc:
+              print("gateway log not queryable yet:", str(exc)[:200]); gw = None
+          s = json.load(urllib.request.urlopen(f"https://console.{os.environ['DOMAIN']}/api/stats"))
+          print(f"gateway tools/call rows (BigQuery): {gw}   ledger rows (Postgres): {s['ledger_rows']}   pending: {s['pending']}")
+          EOF

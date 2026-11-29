@@ -1,0 +1,57 @@
+# Cloudflare Tunnel: outbound-only connectors; Cloudflare terminates TLS for *.<domain> and forwards each hostname
+# to an in-cluster Service. No load balancer, no public IP, no certificate to renew.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudflared-config
+  namespace: mcp
+data:
+  config.yaml: |
+    tunnel: ${TUNNEL_ID}
+    credentials-file: /etc/cloudflared/creds/credentials.json
+    metrics: 0.0.0.0:2000
+    no-autoupdate: true
+    ingress:
+    - hostname: mcp.${DOMAIN}
+      service: http://agentgateway.mcp.svc.cluster.local:3000
+      originRequest: {connectTimeout: 30s, noHappyEyeballs: true}
+    - hostname: auth.${DOMAIN}
+      service: http://keycloak.mcp.svc.cluster.local:8080
+    - hostname: console.${DOMAIN}
+      service: http://console.mcp.svc.cluster.local:8080
+    - hostname: rancher.${DOMAIN}
+      service: http://rancher.cattle-system.svc.cluster.local:80
+    - service: http_status:404
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: mcp
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: cloudflared}}
+  template:
+    metadata:
+      labels: {app: cloudflared}
+      annotations:
+        checksum/config: "${TUNNEL_CONFIG_SHA}"
+    spec:
+      containers:
+      - name: cloudflared
+        image: cloudflare/cloudflared:2026.11.2
+        args: ["tunnel", "--config", "/etc/cloudflared/config/config.yaml", "run"]
+        ports: [{containerPort: 2000}]
+        resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+        livenessProbe:
+          httpGet: {path: /ready, port: 2000}
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        volumeMounts:
+        - {name: config, mountPath: /etc/cloudflared/config, readOnly: true}
+        - {name: creds, mountPath: /etc/cloudflared/creds, readOnly: true}
+      volumes:
+      - name: config
+        configMap: {name: cloudflared-config}
+      - name: creds
+        secret: {secretName: tunnel-credentials}

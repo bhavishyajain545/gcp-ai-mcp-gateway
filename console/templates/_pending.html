@@ -1,0 +1,10 @@
+{% if pending %}
+<table><tr><th>id</th><th>when</th><th>who</th><th>tool</th><th>arguments</th><th></th></tr>
+{% for r in pending %}<tr>
+<td><a href="/approvals/{{ r.id }}"><code>{{ r.id }}</code></a></td><td class="mut">{{ r.created_at.strftime('%H:%M:%S') }}</td>
+<td>{{ r.user_name or r.user_sub }}</td><td><b>{{ r.target }}</b> / {{ r.tool }}</td><td><code>{{ r.args|tojson }}</code></td>
+<td style="white-space:nowrap">{% if user and 'mcp-admin' in user.roles %}
+<form class="inline" method="post" action="/approvals/{{ r.id }}/approve"><button class="btn ok">Approve</button></form>
+<form class="inline" method="post" action="/approvals/{{ r.id }}/deny"><button class="btn bad">Deny</button></form>
+{% else %}<span class="mut">admin sign-in to decide</span>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<div class="empty">no pending requests</div>{% endif %}

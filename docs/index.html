@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>MCP gateway with identity</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="One door for every MCP client: agentgateway + Keycloak OAuth 2.1 + CEL authorisation + human approvals + audit ledger on GKE Autopilot behind a Cloudflare Tunnel.">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 22px 80px}
+h1{font-size:34px;line-height:1.15;margin:0 0 8px}h1 small{display:block;font-size:17px;color:var(--mut);font-weight:400;margin-top:6px}
+h2{font-size:20px;margin:40px 0 12px;color:#fff}h3{font-size:16px;margin:18px 0 6px}
+p{margin:8px 0}a{color:var(--acc)}code{font:14px ui-monospace,Consolas,monospace;background:#0b1326;padding:1px 6px;border-radius:5px;color:#c9d6ff}
+pre{background:#0b1326;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;font:13.5px ui-monospace,Consolas,monospace;color:#c9d6ff}
+.row{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--mut)}.pill b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card .n{font-size:30px;font-weight:700;color:#fff;letter-spacing:-.5px}.card .l{color:var(--mut);font-size:13px;margin-top:4px}
+iframe{width:100%;aspect-ratio:1500/760;border:1px solid var(--line);border-radius:12px;background:#070b16}
+video{width:100%;border-radius:12px;border:1px solid var(--line);background:#000}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{color:var(--mut);font-weight:500;font-size:13px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.foot{margin-top:50px;color:var(--mut);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+</style></head>
+<body><div class="wrap">
+<h1>MCP gateway with identity<small>one door for every MCP client · four checks · every call on the record · GKE Autopilot behind a Cloudflare Tunnel</small></h1>
+<div class="row"><span class="pill"><b>agentgateway</b> v1.7</span><span class="pill"><b>Keycloak</b> OAuth 2.1 + PKCE</span><span class="pill"><b>CEL</b> per tool × role</span><span class="pill"><b>approvals</b> console</span><span class="pill"><b>ledger</b> Postgres + BigQuery</span><span class="pill"><b>Cloud Trace</b></span><span class="pill"><b>Cloudflare Tunnel</b></span><span class="pill"><b>Rancher</b></span></div>
+<p>Repo: <a href="https://github.com/bhavishyajain545/gcp-ai-mcp-gateway">github.com/bhavishyajain545/gcp-ai-mcp-gateway</a> · rebuild runbook: <a href="https://github.com/bhavishyajain545/gcp-ai-mcp-gateway/blob/main/REBUILD.md">REBUILD.md</a></p>
+
+<h2>Demo (narrated)</h2>
+<video controls preload="metadata" poster="poster.webp" src="https://github.com/bhavishyajain545/gcp-ai-mcp-gateway/raw/main/demo/demo.mp4"></video>
+
+<h2>Measured on the recorded run</h2>
+<div class="grid">
+<div class="card"><div class="n">KPI_OAUTH</div><div class="l">from <code>claude mcp add</code> to the first tool answer, including the browser sign-in</div></div>
+<div class="card"><div class="n">KPI_RBAC</div><div class="l">servers touched when a plain user calls a destructive tool (refused at the door, tool hidden from tools/list)</div></div>
+<div class="card"><div class="n">KPI_APPROVAL</div><div class="l">request → admin approval → executed, same call, nothing retried blindly</div></div>
+<div class="card"><div class="n">KPI_LATENCY</div><div class="l">p50 / p95 of a cheap tool call through Cloudflare → tunnel → gateway → server</div></div>
+<div class="card"><div class="n">KPI_PII</div><div class="l">personal values masked before the model saw them in the recorded calls</div></div>
+<div class="card"><div class="n">KPI_AUDIT</div><div class="l">ledger rows vs tools/call rows in the gateway's BigQuery log</div></div>
+</div>
+
+<h2>How it works</h2>
+<iframe src="architecture.html" title="architecture" loading="lazy"></iframe>
+<p>The four checks, in the order a call meets them:</p>
+<table>
+<tr><th>#</th><th>check</th><th>what happens</th><th>where</th></tr>
+<tr><td>1</td><td><b>identity</b></td><td>unauthenticated → <code>401</code> + protected-resource metadata; client discovers Keycloak through the gateway, signs in with PKCE (the gateway's registration endpoint hands out one pre-registered public client, so Keycloak's audience mapper covers every client); the gateway verifies issuer, audience <code>agentgateway</code>, expiry, JWKS</td><td><code>mcpAuthentication</code></td></tr>
+<tr><td>2</td><td><b>authorisation</b></td><td>CEL on <code>jwt.realm_access.roles</code> × <code>mcp.tool.name</code>; read tools for <code>mcp-user</code>, destructive ones only for <code>mcp-admin</code>; <code>tools/list</code> is filtered, a forbidden call is <code>403</code> before any server</td><td><code>mcpAuthorization</code></td></tr>
+<tr><td>3</td><td><b>approval</b></td><td>a destructive tool parks the exact call as <code>A-xxxxxx</code>; the console (OIDC, admins) or its API approves/denies; the identical call executes once within 15 min</td><td><code>@guarded</code>, console</td></tr>
+<tr><td>4</td><td><b>record</b></td><td>e-mail, phone, PAN, Aadhaar, card numbers masked in the output; <code>audit_log</code> row with who/roles/tool/args/decision/latency/masks; OpenTelemetry span → Cloud Trace; JSON access log → BigQuery via a log sink</td><td><code>@audited</code>, OTel, sink</td></tr>
+</table>
+
+<h2>Connect</h2>
+<pre>claude mcp add --transport http ops https://mcp.jainosoft.com/mcp      # Claude Code; then /mcp → sign in as alice (admin) or bob (user)
+# Claude Desktop / Cursor: custom connector with the same URL
+python drills/mcpctl.py tools --as bob                                   # the drills use the same door</pre>
+
+<h2>Drills</h2>
+<table>
+<tr><th>drill</th><th>shows</th></tr>
+<tr><td><code>drills/rbac.sh</code></td><td>bob and alice see different tool lists; bob's destructive call is refused by the gateway</td></tr>
+<tr><td><code>drills/approval.sh</code></td><td>the full human-in-the-loop path with the seconds it took</td></tr>
+<tr><td><code>drills/pii.sh</code></td><td>masked customer rows next to what the database really holds</td></tr>
+<tr><td><code>drills/latency.sh</code></td><td>end-to-end latency and the gateway's own metrics</td></tr>
+<tr><td><code>drills/audit.sh</code></td><td>Postgres ledger vs BigQuery gateway log</td></tr>
+<tr><td><code>drills/github.sh</code></td><td>GitHub's official MCP server (stdio in the gateway pod) behind the same identity</td></tr>
+</table>
+
+<h2>What I learned</h2>
+<ul id="lessons">
+<li><b>Proxy the registration, not the server.</b> Real dynamic client registration gives every MCP client its own Keycloak client without the audience mapper, so tokens come back with <code>aud=account</code> and the gateway rejects them. Handing every client the same pre-registered public PKCE client through the gateway's registration endpoint keeps one audience, one set of redirect rules, and no "Trusted Hosts" surprises.</li>
+<li><b>Authorise at the door, approve at the tool.</b> Roles are a gateway concern (CEL, before any server); approvals are a tool concern (the exact arguments matter). Mixing the two makes either the gateway stateful or the servers role-aware.</li>
+<li><b>Two ledgers are better than one.</b> The gateway's access log (what entered) and the servers' audit rows (what was decided) are written by different components; when their counts match you can trust both, when they drift you know where to look.</li>
+<li><b>A tunnel removed a quarter of the Terraform.</b> Global IP, Certificate Manager, DNS authorisations and a GKE Gateway all went away; the cluster has no public entry point at all.</li>
+<li><b>Autopilot limits equal requests.</b> Rancher's 1 GiB default ephemeral storage evicted the pod within a minute; set ephemeral-storage and memory explicitly for anything that writes locally.</li>
+</ul>
+
+<div class="foot">Part of the GCP AI-platform series by Bhavishya Jain · <a href="https://portfolio.futurnex.io">portfolio.futurnex.io</a> · Keycloak and Rancher are reached only through the tunnel; nothing here has a public IP.</div>
+</div></body></html>

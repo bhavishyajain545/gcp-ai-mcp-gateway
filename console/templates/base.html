@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{% block title %}MCP console{% endblock %}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/2.0.4/htmx.min.js"></script>
+<style>
+:root{--bg:#0b1020;--card:#121a2f;--line:#223055;--fg:#e8ecf5;--mut:#8b97b8;--ok:#36c38c;--warn:#f5b942;--bad:#ff6b6b;--acc:#6aa6ff}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;gap:18px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);background:#0e1529;position:sticky;top:0}
+header b{font-size:16px;letter-spacing:.3px}header a{color:var(--mut);text-decoration:none}header a:hover{color:var(--fg)}.sp{flex:1}
+main{max-width:1200px;margin:0 auto;padding:18px 20px 60px}h2{font-size:15px;margin:22px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .v{font-size:26px;font-weight:600;margin-top:2px}.kpi .l{color:var(--mut);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}th{color:var(--mut);font-weight:500;font-size:12px}
+tr:last-child td{border-bottom:0}code{font:12px ui-monospace,Consolas,monospace;color:#c9d6ff;word-break:break-all}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.executed{color:var(--ok)}.approval_required,.approval_pending,.pending{color:var(--warn)}.denied,.error,.expired{color:var(--bad)}.approved,.consumed{color:var(--acc)}
+.btn{display:inline-block;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:#1a2545;color:var(--fg);cursor:pointer;font-weight:600;text-decoration:none}
+.btn.ok{background:#15503a;border-color:#1f7a57}.btn.bad{background:#5a2323;border-color:#8a3434}form.inline{display:inline}input[type=text]{background:#0e1529;border:1px solid var(--line);color:var(--fg);padding:7px 10px;border-radius:8px;width:260px}
+.mut{color:var(--mut)}.empty{padding:18px;color:var(--mut);background:var(--card);border:1px dashed var(--line);border-radius:10px;text-align:center}
+</style></head>
+<body><header><b>MCP gateway · console</b>
+<a href="/">Dashboard</a><a href="/approvals">Approvals</a><a href="/audit">Audit</a>{% if mcp_url %}<a href="{{ mcp_url }}" class="mut">{{ mcp_url }}</a>{% endif %}
+<span class="sp"></span>
+{% if user %}<span class="mut">{{ user.name }} · {{ user.roles|join(', ') }}</span><a href="/logout">sign out</a>{% else %}<a class="btn" href="/login">Sign in with Keycloak</a>{% endif %}
+</header><main>{% block body %}{% endblock %}</main></body></html>

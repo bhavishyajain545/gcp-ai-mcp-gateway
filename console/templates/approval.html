@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}{{ row.id }}{% endblock %}{% block body %}
+<h2>Request <code>{{ row.id }}</code> · <span class="{{ row.status }}">{{ row.status }}</span></h2>
+<table>
+<tr><th>requested by</th><td>{{ row.user_name or row.user_sub }} <span class="mut">{{ row.user_email }}</span></td></tr>
+<tr><th>tool</th><td><b>{{ row.target }}</b> / {{ row.tool }}</td></tr>
+<tr><th>arguments</th><td><code>{{ row.args|tojson(indent=1) }}</code></td></tr>
+<tr><th>created</th><td>{{ row.created_at }}</td></tr>
+{% if row.decided_at %}<tr><th>decided</th><td>{{ row.decided_at }} by {{ row.decided_by }} ({{ '%.1f'|format((row.decided_at - row.created_at).total_seconds()) }} s after the request){% if row.reason %} · {{ row.reason }}{% endif %}</td></tr>{% endif %}
+{% if row.consumed_at %}<tr><th>executed</th><td>{{ row.consumed_at }}</td></tr>{% endif %}
+</table>
+{% if row.status == 'pending' %}
+<p>{% if user and 'mcp-admin' in user.roles %}
+<form class="inline" method="post" action="/approvals/{{ row.id }}/approve"><input type="text" name="reason" placeholder="reason (optional)"> <button class="btn ok">Approve</button></form>
+<form class="inline" method="post" action="/approvals/{{ row.id }}/deny"><button class="btn bad">Deny</button></form>
+{% else %}<span class="mut">Sign in as an admin to decide.</span>{% endif %}</p>
+{% endif %}
+<h2>Ledger trail</h2>
+<table><tr><th>time</th><th>decision</th><th>ms</th><th>note</th></tr>
+{% for t in trail %}<tr><td class="mut">{{ t.ts.strftime('%H:%M:%S') }}</td><td class="{{ t.decision }}">{{ t.decision }}</td><td>{{ '%.0f'|format(t.latency_ms) }}</td><td class="mut">{{ t.note }}</td></tr>{% endfor %}</table>
+{% endblock %}

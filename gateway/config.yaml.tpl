@@ -1,0 +1,72 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+# agentgateway: one MCP endpoint (https://mcp.${DOMAIN}/mcp) in front of four servers, OAuth 2.1 resource server
+# (Keycloak realm `mcp`), CEL authorisation per tool/role, identity headers for the servers, traces to Cloud Trace.
+config:
+  logging:
+    format: json
+
+frontendPolicies:
+  tracing:
+    host: otel.mcp.svc.cluster.local:4317
+    protocol: grpc
+    randomSampling: true
+    resources:
+      service.name: '"agentgateway"'
+
+gateways:
+  default:
+    port: 3000
+
+routes:
+- name: mcp
+  matches:
+  - path:
+      exact: /mcp
+  - path:
+      pathPrefix: /.well-known/
+  backends:
+  - mcp:
+      targets:
+      - name: ops-db
+        mcp:
+          host: http://ops-db.mcp.svc.cluster.local:8000/mcp
+      - name: ops-k8s
+        mcp:
+          host: http://ops-k8s.mcp.svc.cluster.local:8000/mcp
+      - name: ops-cloud
+        mcp:
+          host: http://ops-cloud.mcp.svc.cluster.local:8000/mcp
+      - name: github
+        stdio:
+          cmd: /usr/local/bin/github-mcp-server
+          args: ["stdio", "--read-only", "--toolsets", "repos,issues,pull_requests"]
+  policies:
+    cors:
+      allowOrigins: ["*"]
+      allowHeaders: [mcp-protocol-version, content-type, cache-control, mcp-session-id, authorization]
+      exposeHeaders: ["Mcp-Session-Id"]
+    mcpAuthentication:
+      mode: strict
+      issuer: https://auth.${DOMAIN}/realms/mcp
+      audiences: [agentgateway]
+      jwks:
+        url: http://keycloak.mcp.svc.cluster.local:8080/realms/mcp/protocol/openid-connect/certs
+      provider:
+        keycloak: {}
+      clientId: agentgateway
+      resourceMetadata:
+        resource: https://mcp.${DOMAIN}/mcp
+        scopesSupported: [openid, profile, email]
+        bearerMethodsSupported: [header]
+    mcpAuthorization:
+      rules:
+      # read tools: anyone with a platform role
+      - '("mcp-user" in jwt.realm_access.roles || "mcp-admin" in jwt.realm_access.roles) && !(mcp.tool.name in ["run_migration", "restart_deployment", "scale_deployment", "stop_instance"])'
+      # destructive tools: admins only (and the server still asks for an approval)
+      - '"mcp-admin" in jwt.realm_access.roles && mcp.tool.name in ["run_migration", "restart_deployment", "scale_deployment", "stop_instance"]'
+    transformations:
+      request:
+        add:
+          x-user-sub: jwt.sub
+          x-user-email: jwt.email
+          x-user-name: jwt.preferred_username

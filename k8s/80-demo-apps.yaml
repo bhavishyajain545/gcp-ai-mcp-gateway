@@ -1,0 +1,25 @@
+# Something harmless for the destructive tools to act on (restart / scale through ops-k8s, behind an approval).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-web
+  namespace: demo-apps
+  labels: {app: shop-web, env: sandbox}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: shop-web}}
+  template:
+    metadata: {labels: {app: shop-web}}
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27-alpine
+        ports: [{containerPort: 80}]
+        resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 250m, memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: shop-web, namespace: demo-apps}
+spec:
+  selector: {app: shop-web}
+  ports: [{port: 80, targetPort: 80}]

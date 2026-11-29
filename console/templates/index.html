@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block body %}
+<h2>Pending approvals <span class="mut" style="text-transform:none;letter-spacing:0">(destructive tools wait here; refreshes every 3 s)</span></h2>
+<div hx-get="/partials/pending" hx-trigger="every 3s" hx-swap="innerHTML">{% include "_pending.html" %}</div>
+
+<h2>Last {{ s.hours }} h</h2>
+<div class="grid">
+<div class="kpi"><div class="l">tool calls in the ledger</div><div class="v">{{ s.ledger_rows }}</div></div>
+<div class="kpi"><div class="l">tools/call seen by the gateway (BigQuery)</div><div class="v">{{ s.gateway_calls if s.gateway_calls is not none else '…' }}</div></div>
+<div class="kpi"><div class="l">executed · p50 / p95 ms</div><div class="v">{{ s.executed }} <span class="mut" style="font-size:14px">{{ '%.0f'|format(s.latency_p50_ms or 0) }} / {{ '%.0f'|format(s.latency_p95_ms or 0) }}</span></div></div>
+<div class="kpi"><div class="l">PII values masked in outputs</div><div class="v">{{ s.redactions }}</div></div>
+<div class="kpi"><div class="l">approvals decided · median wait</div><div class="v">{{ s.approvals_decided }} <span class="mut" style="font-size:14px">{{ '%.1f'|format(s.approval_p50_s or 0) }} s</span></div></div>
+<div class="kpi"><div class="l">pending now</div><div class="v">{{ s.pending }}</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px">
+<div><h2>By decision</h2><table>{% for r in s.by_decision %}<tr><td class="{{ r.decision }}">{{ r.decision }}</td><td style="text-align:right">{{ r.c }}</td></tr>{% else %}<tr><td class="mut">nothing yet</td></tr>{% endfor %}</table></div>
+<div><h2>Top tools</h2><table>{% for r in s.top_tools %}<tr><td><b>{{ r.target }}</b> / {{ r.tool }}</td><td style="text-align:right">{{ r.c }}</td></tr>{% else %}<tr><td class="mut">nothing yet</td></tr>{% endfor %}</table></div>
+<div><h2>Who</h2><table>{% for r in s.users %}<tr><td>{{ r.u }}</td><td style="text-align:right">{{ r.c }}</td></tr>{% else %}<tr><td class="mut">nothing yet</td></tr>{% endfor %}</table></div>
+</div>
+
+<h2>Recent ledger rows</h2>
+<table><tr><th>time (UTC)</th><th>who</th><th>tool</th><th>decision</th><th>ms</th><th>masked</th><th>arguments</th></tr>
+{% for r in recent %}<tr><td class="mut">{{ r.ts.strftime('%H:%M:%S') }}</td><td>{{ r.user_name or r.user_sub }}</td><td><b>{{ r.target }}</b> / {{ r.tool }}</td>
+<td class="{{ r.decision }}">{{ r.decision }}{% if r.approval_id %} <a href="/approvals/{{ r.approval_id }}"><code>{{ r.approval_id }}</code></a>{% endif %}</td>
+<td>{{ '%.0f'|format(r.latency_ms) }}</td><td>{% for k,v in r.redactions.items() %}{{ k }}×{{ v }} {% endfor %}</td><td><code>{{ r.args|tojson }}</code></td></tr>
+{% else %}<tr><td colspan="7" class="mut">no calls yet</td></tr>{% endfor %}</table>
+{% endblock %}

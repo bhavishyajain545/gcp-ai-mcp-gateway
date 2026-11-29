@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>MCP gateway: one door, four checks</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff;--vio:#b68cff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:18px 22px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:.2px}h1 span{color:var(--mut);font-weight:400}
+.sub{color:var(--mut);margin-bottom:12px}
+svg{width:100%;height:auto;display:block}
+.lbl{font:600 15px ui-sans-serif,system-ui,sans-serif;fill:var(--ink)}.sm{font:12.5px ui-sans-serif,system-ui,sans-serif;fill:var(--mut)}.mono{font:12.5px ui-monospace,Consolas,monospace;fill:#c9d6ff}
+.box{fill:var(--card);stroke:var(--line);stroke-width:1.5;rx:12}
+.lane{fill:none;stroke:var(--line);stroke-dasharray:4 6}
+.check{fill:#0b1a30;stroke:#2a4a80;stroke-width:1.5;rx:10}
+.check.on{stroke:var(--acc);filter:drop-shadow(0 0 8px rgba(106,166,255,.55))}
+.check.deny{stroke:var(--bad);filter:drop-shadow(0 0 10px rgba(255,107,107,.6))}
+.check.hold{stroke:var(--warn);filter:drop-shadow(0 0 10px rgba(245,185,66,.6))}
+.check.pass{stroke:var(--ok);filter:drop-shadow(0 0 10px rgba(54,195,140,.6))}
+.pkt{r:7;filter:drop-shadow(0 0 6px currentColor)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;color:var(--mut);font-size:13px}.legend b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#log{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font:13px ui-monospace,Consolas,monospace;color:#c9d6ff;min-height:92px;white-space:pre-wrap}
+#log .ok{color:var(--ok)}#log .bad{color:var(--bad)}#log .warn{color:var(--warn)}#log .mut{color:var(--mut)}
+.wm{position:fixed;right:14px;bottom:10px;color:#2d3a5c;font-size:12px}
+</style></head>
+<body><div class="wrap">
+<h1>MCP gateway with identity <span>· one door, four checks, every call on the record</span></h1>
+<div class="sub">agentgateway on GKE Autopilot behind a Cloudflare Tunnel · Keycloak OAuth 2.1 · CEL authorisation per tool and role · human approval for destructive tools · PII masked on the way out · ledger in Postgres and BigQuery · traces in Cloud Trace</div>
+
+<svg viewBox="0 0 1500 640" xmlns="http://www.w3.org/2000/svg" aria-label="architecture">
+  <!-- lanes -->
+  <rect x="20" y="40" width="300" height="440" class="lane" rx="14"/>
+  <text x="34" y="30" class="sm">MCP CLIENTS · anywhere</text>
+  <rect x="360" y="40" width="760" height="440" class="lane" rx="14"/>
+  <text x="374" y="30" class="sm">THE DOOR · mcp.jainosoft.com · GKE Autopilot, namespace mcp</text>
+  <rect x="1160" y="40" width="320" height="440" class="lane" rx="14"/>
+  <text x="1174" y="30" class="sm">MCP SERVERS · never reachable directly</text>
+
+  <!-- clients -->
+  <g id="clients">
+    <rect x="40" y="70" width="260" height="56" class="box"/><text x="60" y="94" class="lbl">Claude Code</text><text x="60" y="114" class="sm">claude mcp add --transport http</text>
+    <rect x="40" y="140" width="260" height="56" class="box"/><text x="60" y="164" class="lbl">Claude Desktop / Cursor</text><text x="60" y="184" class="sm">custom connector, PKCE in the browser</text>
+    <rect x="40" y="210" width="260" height="56" class="box"/><text x="60" y="234" class="lbl">n8n · agents</text><text x="60" y="254" class="sm">MCP client node, same identity</text>
+    <rect x="40" y="280" width="260" height="56" class="box"/><text x="60" y="304" class="lbl">GitHub Actions</text><text x="60" y="324" class="sm">client-credentials, conformance daily</text>
+    <rect x="40" y="390" width="260" height="70" class="box" style="stroke:#f6821f"/><text x="60" y="416" class="lbl">Cloudflare Tunnel</text><text x="60" y="436" class="sm">TLS at the edge, outbound-only connectors,</text><text x="60" y="452" class="sm">no load balancer, no public IP</text>
+  </g>
+
+  <!-- gateway core -->
+  <rect x="380" y="60" width="720" height="400" class="box" style="stroke:#2a4a80"/>
+  <text x="400" y="88" class="lbl">agentgateway <tspan class="sm">v1.7 · Rust · 2 replicas · one /mcp endpoint multiplexing four servers</tspan></text>
+
+  <g id="c1"><rect x="400" y="110" width="160" height="86" class="check"/><text x="414" y="134" class="lbl">1 · identity</text><text x="414" y="154" class="sm">OAuth 2.1 resource server</text><text x="414" y="170" class="sm">JWT iss · aud · exp · JWKS</text><text x="414" y="186" class="mono">401 → resource_metadata</text></g>
+  <g id="c2"><rect x="580" y="110" width="160" height="86" class="check"/><text x="594" y="134" class="lbl">2 · authorisation</text><text x="594" y="154" class="sm">CEL rules per tool + role</text><text x="594" y="170" class="sm">tools/list filtered per user</text><text x="594" y="186" class="mono">403 before any server</text></g>
+  <g id="c3"><rect x="760" y="110" width="160" height="86" class="check"/><text x="774" y="134" class="lbl">3 · approval</text><text x="774" y="154" class="sm">destructive tools park a</text><text x="774" y="170" class="sm">request; admin decides</text><text x="774" y="186" class="mono">A-xxxxxx · 15 min TTL</text></g>
+  <g id="c4"><rect x="940" y="110" width="140" height="86" class="check"/><text x="954" y="134" class="lbl">4 · record</text><text x="954" y="154" class="sm">PII masked in output</text><text x="954" y="170" class="sm">ledger row + span</text><text x="954" y="186" class="mono">who · what · ms</text></g>
+
+  <!-- supporting services inside the door -->
+  <rect x="400" y="230" width="210" height="80" class="box" style="stroke:#6aa6ff"/><text x="414" y="254" class="lbl">Keycloak 26</text><text x="414" y="272" class="sm">realm mcp · auth.jainosoft.com</text><text x="414" y="288" class="sm">PKCE public client · audience mapper</text><text x="414" y="304" class="sm">roles mcp-user / mcp-admin</text>
+  <rect x="630" y="230" width="210" height="80" class="box" style="stroke:#f5b942"/><text x="644" y="254" class="lbl">Approvals console</text><text x="644" y="272" class="sm">console.jainosoft.com · OIDC login</text><text x="644" y="288" class="sm">approve / deny · API for agents</text><text x="644" y="304" class="sm">dashboard: ledger vs gateway log</text>
+  <rect x="860" y="230" width="220" height="80" class="box" style="stroke:#b68cff"/><text x="874" y="254" class="lbl">OpenTelemetry → Cloud Trace</text><text x="874" y="272" class="sm">a span per tool call</text><text x="874" y="288" class="sm">JSON access log → Cloud Logging</text><text x="874" y="304" class="sm">→ BigQuery audit.stdout (sink)</text>
+
+  <rect x="400" y="340" width="680" height="100" class="box"/><text x="414" y="366" class="lbl">Postgres <tspan class="sm">· keycloak · mcp (approvals, audit_log) · demo (customers, orders; read-only role for queries)</tspan></text>
+  <text x="414" y="392" class="mono">audit_log(ts, user, roles, target, tool, args, decision, latency_ms, approval_id, redactions)</text>
+  <text x="414" y="414" class="mono">approvals(id, user, tool, args, status: pending→approved→consumed | denied | expired, decided_by, decided_at)</text>
+
+  <!-- servers -->
+  <g id="servers">
+    <rect x="1180" y="70" width="280" height="70" class="box"/><text x="1198" y="94" class="lbl">ops-db</text><text x="1198" y="112" class="sm">list_tables · describe · query_readonly</text><text x="1198" y="128" class="sm" style="fill:#f5b942">run_migration ⚠</text>
+    <rect x="1180" y="160" width="280" height="70" class="box"/><text x="1198" y="184" class="lbl">ops-k8s</text><text x="1198" y="202" class="sm">pods · logs · events · deployments</text><text x="1198" y="218" class="sm" style="fill:#f5b942">restart_deployment ⚠ · scale ⚠ (demo-apps only)</text>
+    <rect x="1180" y="250" width="280" height="70" class="box"/><text x="1198" y="274" class="lbl">ops-cloud <tspan class="sm">· Workload Identity</tspan></text><text x="1198" y="292" class="sm">instances · Cloud Run · GKE · error logs</text><text x="1198" y="308" class="sm" style="fill:#f5b942">stop_instance ⚠</text>
+    <rect x="1180" y="340" width="280" height="70" class="box"/><text x="1198" y="364" class="lbl">GitHub MCP server <tspan class="sm">· official, stdio</tspan></text><text x="1198" y="382" class="sm">repos · issues · pull requests (read-only)</text><text x="1198" y="398" class="sm">runs inside the gateway pod</text>
+    <text x="1180" y="440" class="sm">FastMCP · streamable HTTP · stateless · identity headers from the gateway · every tool wrapped: audited / guarded</text>
+  </g>
+
+  <!-- wires -->
+  <path d="M300 98 C340 98 340 153 380 153" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M300 168 C340 168 340 153 380 153" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M300 238 C340 238 340 153 380 153" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M300 308 C340 308 340 153 380 153" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M1100 153 C1140 153 1140 105 1180 105" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M1100 153 C1140 153 1140 195 1180 195" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M1100 153 C1140 153 1140 285 1180 285" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M1100 153 C1140 153 1140 375 1180 375" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+
+  <!-- track for packets -->
+  <path id="track" d="M60 500 L380 500 L480 153 L660 153 L840 153 L1010 153 L1320 105" fill="none" stroke="none"/>
+  <circle id="p1" class="pkt" r="7" fill="#36c38c" style="color:#36c38c" cx="-20" cy="-20"/>
+  <circle id="p2" class="pkt" r="7" fill="#ff6b6b" style="color:#ff6b6b" cx="-20" cy="-20"/>
+  <circle id="p3" class="pkt" r="7" fill="#f5b942" style="color:#f5b942" cx="-20" cy="-20"/>
+
+  <!-- stopwatch -->
+  <g transform="translate(40,500)">
+    <text x="0" y="0" class="sm">MEASURED (recorded run)</text>
+    <text x="0" y="26" class="lbl" id="m1">·</text>
+    <text x="0" y="50" class="lbl" id="m2">·</text>
+    <text x="0" y="74" class="lbl" id="m3">·</text>
+    <text x="0" y="98" class="lbl" id="m4">·</text>
+    <text x="0" y="122" class="lbl" id="m5">·</text>
+  </g>
+</svg>
+
+<div class="legend"><span><b style="background:#36c38c"></b>bob reads: identity ✓ authorisation ✓ server ✓ masked ✓ recorded</span><span><b style="background:#ff6b6b"></b>bob calls a destructive tool: refused at check 2, no server involved</span><span><b style="background:#f5b942"></b>alice restarts a deployment: parked at check 3 until an admin approves, then executes</span></div>
+<div id="log"></div>
+</div>
+<div class="wm">bhavishyajain545 · gcp-ai-mcp-gateway</div>
+
+<script>
+const MEAS = (window.MEASURED || [
+  "OAuth sign-in to first tool call: — s",
+  "destructive tool for a plain user: refused, 0 servers touched",
+  "approval round-trip (request → admin → executed): — s",
+  "tool call p50 / p95 through the door: — / — ms",
+  "PII values masked, ledger rows = gateway rows: —"
+]);
+MEAS.forEach((t,i)=>{const el=document.getElementById('m'+(i+1)); if(el) el.textContent=t;});
+
+const log = document.getElementById('log');
+function say(cls, txt){ const d=document.createElement('div'); d.className=cls; d.textContent=txt; log.appendChild(d); while(log.children.length>5) log.removeChild(log.firstChild); }
+const checks = ['c1','c2','c3','c4'].map(id=>document.querySelector('#'+id+' rect'));
+function setCheck(i, cls){ checks[i].setAttribute('class','check'+(cls?' '+cls:'')); }
+function clearChecks(){ checks.forEach((_,i)=>setCheck(i,'')); }
+
+// waypoints along the door: entry, c1, c2, c3, c4, server
+const W = {entry:[380,500], c1:[480,153], c2:[660,153], c3:[840,153], c4:[1010,153], srv:[1320,105], k8s:[1320,195], start:[60,500]};
+function move(el, from, to, ms){ return new Promise(res=>{ const t0=performance.now(); function f(t){ const k=Math.min(1,(t-t0)/ms); const e=k<.5?2*k*k:-1+(4-2*k)*k; el.setAttribute('cx', from[0]+(to[0]-from[0])*e); el.setAttribute('cy', from[1]+(to[1]-from[1])*e); if(k<1) requestAnimationFrame(f); else res(); } requestAnimationFrame(f); }); }
+const sleep = ms=>new Promise(r=>setTimeout(r,ms));
+function hide(el){ el.setAttribute('cx',-20); el.setAttribute('cy',-20); }
+
+async function green(){ const p=document.getElementById('p1'); clearChecks();
+  say('mut','bob → tools/call query_readonly("select name, email, phone from customers limit 5")');
+  await move(p,W.start,W.entry,900); await move(p,W.entry,W.c1,500); setCheck(0,'on'); say('ok','1 identity   JWT ok · iss auth.jainosoft.com · aud agentgateway · roles [mcp-user]'); await sleep(500);
+  await move(p,W.c1,W.c2,450); setCheck(1,'on'); say('ok','2 authorisation   read tool, role mcp-user → allow'); await sleep(450);
+  await move(p,W.c2,W.c3,450); setCheck(2,'on'); say('mut','3 approval   not a destructive tool → pass-through'); await sleep(300);
+  await move(p,W.c3,W.c4,450); await move(p,W.c4,W.srv,600); say('ok','ops-db   read-only role, 5 rows'); await sleep(400);
+  await move(p,W.srv,W.c4,600); setCheck(3,'pass'); say('ok','4 record   e-mail ×5, phone ×5 masked · ledger row · span · 31 ms'); await sleep(700);
+  await move(p,W.c4,W.start,900); hide(p); clearChecks(); }
+async function red(){ const p=document.getElementById('p2'); clearChecks();
+  say('mut','bob → tools/call run_migration("alter table customers add column note text")');
+  await move(p,W.start,W.entry,900); await move(p,W.entry,W.c1,500); setCheck(0,'on'); say('ok','1 identity   JWT ok · roles [mcp-user]'); await sleep(450);
+  await move(p,W.c1,W.c2,450); setCheck(1,'deny'); say('bad','2 authorisation   destructive tool needs mcp-admin → 403 (the server never saw it; bob never saw the tool in tools/list either)'); await sleep(900);
+  await move(p,W.c2,W.start,900); hide(p); clearChecks(); }
+async function amber(){ const p=document.getElementById('p3'); clearChecks();
+  say('mut','alice → tools/call restart_deployment(demo-apps/shop-web)');
+  await move(p,W.start,W.entry,900); await move(p,W.entry,W.c1,500); setCheck(0,'on'); say('ok','1 identity   JWT ok · roles [mcp-user, mcp-admin]'); await sleep(400);
+  await move(p,W.c1,W.c2,450); setCheck(1,'on'); say('ok','2 authorisation   admin → allow'); await sleep(400);
+  await move(p,W.c2,W.c3,450); setCheck(2,'hold'); say('warn','3 approval   request A-7f3a9c parked · console shows it · admin clicks Approve'); await sleep(1600);
+  setCheck(2,'pass'); say('ok','3 approval   approved 4.2 s later · same call again → consumed'); await sleep(400);
+  await move(p,W.c3,W.c4,450); await move(p,W.c4,W.k8s,600); say('ok','ops-k8s   rolling restart of demo-apps/shop-web'); await sleep(500);
+  await move(p,W.k8s,W.c4,600); setCheck(3,'pass'); say('ok','4 record   executed · approval_id A-7f3a9c · ledger + span'); await sleep(700);
+  await move(p,W.c4,W.start,900); hide(p); clearChecks(); }
+(async()=>{ await sleep(800); while(true){ await green(); await sleep(600); await red(); await sleep(600); await amber(); await sleep(1200);} })();
+</script>
+</body></html>

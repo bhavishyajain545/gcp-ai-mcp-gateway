@@ -1,0 +1,156 @@
+# The three in-house MCP servers (streamable HTTP, stateless). ops-cloud runs as the Google identity sa-ops-cloud
+# through Workload Identity; ops-k8s has cluster-wide read and write only in demo-apps.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-db
+  namespace: mcp
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-k8s
+  namespace: mcp
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-cloud
+  namespace: mcp
+  annotations:
+    iam.gke.io/gcp-service-account: sa-ops-cloud@${PROJECT_ID}.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ops-k8s-read
+rules:
+- apiGroups: [""]
+  resources: [pods, pods/log, events, namespaces, nodes, services, endpoints]
+  verbs: [get, list, watch]
+- apiGroups: [apps]
+  resources: [deployments, replicasets, statefulsets, daemonsets]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ops-k8s-read
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: ops-k8s-read}
+subjects: [{kind: ServiceAccount, name: ops-k8s, namespace: mcp}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ops-k8s-write
+  namespace: demo-apps
+rules:
+- apiGroups: [apps]
+  resources: [deployments, deployments/scale]
+  verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ops-k8s-write
+  namespace: demo-apps
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ops-k8s-write}
+subjects: [{kind: ServiceAccount, name: ops-k8s, namespace: mcp}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ops-db, namespace: mcp}
+spec:
+  selector: {app: ops-db}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ops-k8s, namespace: mcp}
+spec:
+  selector: {app: ops-k8s}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ops-cloud, namespace: mcp}
+spec:
+  selector: {app: ops-cloud}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-db
+  namespace: mcp
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: ops-db}}
+  template:
+    metadata: {labels: {app: ops-db}}
+    spec:
+      serviceAccountName: ops-db
+      containers:
+      - name: server
+        image: ${REGISTRY}/mcp-servers:${IMAGE_TAG}
+        env:
+        - {name: SERVER, value: ops_db}
+        - {name: MCP_TARGET, value: ops-db}
+        - {name: CONSOLE_URL, value: "https://console.${DOMAIN}"}
+        - {name: MCP_DSN, valueFrom: {secretKeyRef: {name: mcp-secrets, key: MCP_DSN}}}
+        - {name: DEMO_RO_DSN, valueFrom: {secretKeyRef: {name: mcp-secrets, key: DEMO_RO_DSN}}}
+        - {name: DEMO_RW_DSN, valueFrom: {secretKeyRef: {name: mcp-secrets, key: DEMO_RW_DSN}}}
+        ports: [{containerPort: 8000}]
+        resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {cpu: 500m, memory: 384Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 5}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-k8s
+  namespace: mcp
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: ops-k8s}}
+  template:
+    metadata: {labels: {app: ops-k8s}}
+    spec:
+      serviceAccountName: ops-k8s
+      containers:
+      - name: server
+        image: ${REGISTRY}/mcp-servers:${IMAGE_TAG}
+        env:
+        - {name: SERVER, value: ops_k8s}
+        - {name: MCP_TARGET, value: ops-k8s}
+        - {name: WRITE_NAMESPACES, value: demo-apps}
+        - {name: CONSOLE_URL, value: "https://console.${DOMAIN}"}
+        - {name: MCP_DSN, valueFrom: {secretKeyRef: {name: mcp-secrets, key: MCP_DSN}}}
+        ports: [{containerPort: 8000}]
+        resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {cpu: 500m, memory: 384Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 5}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-cloud
+  namespace: mcp
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: ops-cloud}}
+  template:
+    metadata: {labels: {app: ops-cloud}}
+    spec:
+      serviceAccountName: ops-cloud
+      containers:
+      - name: server
+        image: ${REGISTRY}/mcp-servers:${IMAGE_TAG}
+        env:
+        - {name: SERVER, value: ops_cloud}
+        - {name: MCP_TARGET, value: ops-cloud}
+        - {name: PROJECT_ID, value: "${PROJECT_ID}"}
+        - {name: REGION, value: "${REGION}"}
+        - {name: CONSOLE_URL, value: "https://console.${DOMAIN}"}
+        - {name: MCP_DSN, valueFrom: {secretKeyRef: {name: mcp-secrets, key: MCP_DSN}}}
+        ports: [{containerPort: 8000}]
+        resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 512Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 5}

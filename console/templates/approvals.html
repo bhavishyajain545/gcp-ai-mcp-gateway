@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Approvals{% endblock %}{% block body %}
+<h2>Approval requests</h2>
+<table><tr><th>id</th><th>created</th><th>who</th><th>tool</th><th>arguments</th><th>status</th><th>decided by</th><th>wait</th></tr>
+{% for r in rows %}<tr><td><a href="/approvals/{{ r.id }}"><code>{{ r.id }}</code></a></td><td class="mut">{{ r.created_at.strftime('%m-%d %H:%M:%S') }}</td>
+<td>{{ r.user_name or r.user_sub }}</td><td><b>{{ r.target }}</b> / {{ r.tool }}</td><td><code>{{ r.args|tojson }}</code></td>
+<td class="{{ r.status }}">{{ r.status }}</td><td>{{ r.decided_by or '' }}</td>
+<td>{% if r.decided_at %}{{ '%.1f'|format((r.decided_at - r.created_at).total_seconds()) }} s{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="mut">no requests yet</td></tr>{% endfor %}</table>
+{% endblock %}

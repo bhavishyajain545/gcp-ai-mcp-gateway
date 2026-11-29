@@ -1,0 +1,43 @@
+# agentgateway: the single MCP door. Config comes from the templated gateway/config.yaml (ConfigMap); the GitHub
+# MCP server runs inside this pod as a stdio target and reads its token from the environment.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentgateway
+  namespace: mcp
+spec:
+  selector: {app: agentgateway}
+  ports:
+  - {name: mcp, port: 3000, targetPort: 3000}
+  - {name: metrics, port: 15020, targetPort: 15020}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentgateway
+  namespace: mcp
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: agentgateway}}
+  template:
+    metadata:
+      labels: {app: agentgateway}
+      annotations:
+        checksum/config: "${CONFIG_SHA}"
+    spec:
+      containers:
+      - name: agentgateway
+        image: ${REGISTRY}/agentgateway:${IMAGE_TAG}
+        args: ["-f", "/etc/agentgateway/config.yaml"]
+        env:
+        - {name: SESSION_KEY, valueFrom: {secretKeyRef: {name: gateway-secrets, key: SESSION_KEY}}}
+        - {name: GITHUB_PERSONAL_ACCESS_TOKEN, valueFrom: {secretKeyRef: {name: gateway-secrets, key: GITHUB_TOKEN, optional: true}}}
+        - {name: RUST_LOG, value: info}
+        ports: [{containerPort: 3000}, {containerPort: 15020}]
+        resources: {requests: {cpu: 250m, memory: 256Mi}, limits: {cpu: "1", memory: 512Mi}}
+        readinessProbe: {tcpSocket: {port: 3000}, periodSeconds: 5}
+        volumeMounts:
+        - {name: config, mountPath: /etc/agentgateway}
+      volumes:
+      - name: config
+        configMap: {name: agentgateway-config}

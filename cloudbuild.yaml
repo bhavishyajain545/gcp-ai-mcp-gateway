@@ -1,0 +1,26 @@
+# Three images, built in parallel: the MCP servers, the approvals console, agentgateway + GitHub MCP server.
+substitutions:
+  _TAG: v1
+  _REGION: us-central1
+  _REPO: apps
+steps:
+- id: mcp-servers
+  name: gcr.io/cloud-builders/docker
+  waitFor: ['-']
+  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/mcp-servers:${_TAG}', 'servers']
+- id: console
+  name: gcr.io/cloud-builders/docker
+  waitFor: ['-']
+  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/console:${_TAG}', 'console']
+- id: agentgateway
+  name: gcr.io/cloud-builders/docker
+  waitFor: ['-']
+  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/agentgateway:${_TAG}', 'gateway']
+images:
+- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/mcp-servers:${_TAG}'
+- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/console:${_TAG}'
+- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/agentgateway:${_TAG}'
+serviceAccount: projects/${PROJECT_ID}/serviceAccounts/sa-build@${PROJECT_ID}.iam.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8

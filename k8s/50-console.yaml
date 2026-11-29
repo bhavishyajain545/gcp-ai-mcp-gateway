@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: console
+  namespace: mcp
+  annotations:
+    iam.gke.io/gcp-service-account: sa-console@${PROJECT_ID}.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: Service
+metadata: {name: console, namespace: mcp}
+spec:
+  selector: {app: console}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: console
+  namespace: mcp
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: console}}
+  template:
+    metadata: {labels: {app: console}}
+    spec:
+      serviceAccountName: console
+      containers:
+      - name: console
+        image: ${REGISTRY}/console:${IMAGE_TAG}
+        env:
+        - {name: MCP_DSN, valueFrom: {secretKeyRef: {name: mcp-secrets, key: MCP_DSN}}}
+        - {name: ISSUER, value: "https://auth.${DOMAIN}/realms/mcp"}
+        - {name: JWKS_URL, value: "http://keycloak.mcp.svc.cluster.local:8080/realms/mcp/protocol/openid-connect/certs"}
+        - {name: CLIENT_ID, value: console}
+        - {name: CLIENT_SECRET, valueFrom: {secretKeyRef: {name: console-secrets, key: CLIENT_SECRET}}}
+        - {name: SESSION_SECRET, valueFrom: {secretKeyRef: {name: console-secrets, key: SESSION_SECRET}}}
+        - {name: PUBLIC_URL, value: "https://console.${DOMAIN}"}
+        - {name: MCP_URL, value: "https://mcp.${DOMAIN}/mcp"}
+        - {name: PROJECT_ID, value: "${PROJECT_ID}"}
+        ports: [{containerPort: 8080}]
+        resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 512Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 5}

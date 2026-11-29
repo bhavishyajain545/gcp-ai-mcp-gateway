@@ -1,0 +1,57 @@
+# Keycloak = the OAuth 2.1 authorization server MCP clients are sent to. Realm `mcp` is imported from the templated
+# JSON (users alice/bob, public PKCE client `agentgateway` with an audience mapper, console + ci clients).
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: mcp
+spec:
+  selector: {app: keycloak}
+  ports:
+  - {name: http, port: 8080, targetPort: 8080}
+  - {name: mgmt, port: 9000, targetPort: 9000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: mcp
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: keycloak}}
+  template:
+    metadata: {labels: {app: keycloak}}
+    spec:
+      containers:
+      - name: keycloak
+        image: quay.io/keycloak/keycloak:26.8.2
+        args: ["start", "--import-realm"]
+        env:
+        - {name: KC_DB, value: postgres}
+        - {name: KC_DB_URL, value: "jdbc:postgresql://postgres.mcp.svc.cluster.local:5432/keycloak"}
+        - {name: KC_DB_USERNAME, value: keycloak}
+        - {name: KC_DB_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-secrets, key: KEYCLOAK_DB_PASSWORD}}}
+        - {name: KC_HOSTNAME, value: "https://auth.${DOMAIN}"}
+        - {name: KC_HTTP_ENABLED, value: "true"}
+        - {name: KC_PROXY_HEADERS, value: xforwarded}
+        - {name: KC_HEALTH_ENABLED, value: "true"}
+        - {name: KC_METRICS_ENABLED, value: "true"}
+        - {name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin}
+        - {name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: keycloak-secrets, key: ADMIN_PASSWORD}}}
+        - {name: JAVA_OPTS_KC_HEAP, value: "-Xms512m -Xmx1024m"}
+        ports: [{containerPort: 8080}, {containerPort: 9000}]
+        resources:
+          requests: {cpu: 500m, memory: 1536Mi}
+          limits: {cpu: "2", memory: 2Gi}
+        startupProbe:
+          httpGet: {path: /health/started, port: 9000}
+          periodSeconds: 5
+          failureThreshold: 90
+        readinessProbe:
+          httpGet: {path: /health/ready, port: 9000}
+          periodSeconds: 10
+        volumeMounts:
+        - {name: realm, mountPath: /opt/keycloak/data/import}
+      volumes:
+      - name: realm
+        secret: {secretName: keycloak-realm}

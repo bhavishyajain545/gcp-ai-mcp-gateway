@@ -1,0 +1,67 @@
+# OpenTelemetry collector: agentgateway spans -> Cloud Trace (Workload Identity sa-otel).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel
+  namespace: mcp
+  annotations:
+    iam.gke.io/gcp-service-account: sa-otel@${PROJECT_ID}.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-config
+  namespace: mcp
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: 0.0.0.0:4317}
+          http: {endpoint: 0.0.0.0:4318}
+    processors:
+      batch: {timeout: 5s}
+      resourcedetection:
+        detectors: [gcp]
+        timeout: 10s
+    exporters:
+      googlecloud:
+        project: ${PROJECT_ID}
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [resourcedetection, batch]
+          exporters: [googlecloud]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel, namespace: mcp}
+spec:
+  selector: {app: otel}
+  ports:
+  - {name: grpc, port: 4317, targetPort: 4317}
+  - {name: http, port: 4318, targetPort: 4318}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel
+  namespace: mcp
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: otel}}
+  template:
+    metadata: {labels: {app: otel}}
+    spec:
+      serviceAccountName: otel
+      containers:
+      - name: collector
+        image: otel/opentelemetry-collector-contrib:0.166.0
+        args: ["--config=/etc/otel/config.yaml"]
+        ports: [{containerPort: 4317}, {containerPort: 4318}]
+        resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {cpu: 500m, memory: 512Mi}}
+        volumeMounts: [{name: config, mountPath: /etc/otel}]
+      volumes:
+      - name: config
+        configMap: {name: otel-config}
