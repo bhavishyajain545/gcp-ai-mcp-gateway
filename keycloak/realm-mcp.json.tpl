@@ -39,7 +39,6 @@
         }
       },
       {"name": "Consent Required", "providerId": "consent-required", "subType": "anonymous", "config": {}},
-      {"name": "Full Scope Disabled", "providerId": "scope", "subType": "anonymous", "config": {}},
       {"name": "Max Clients Limit", "providerId": "max-clients", "subType": "anonymous", "config": {"max-clients": ["200"]}},
       {"name": "Allowed Protocol Mapper Types", "providerId": "allowed-protocol-mappers", "subType": "anonymous",
        "config": {"allowed-protocol-mapper-types": ["oidc-full-name-mapper", "oidc-sha256-pairwise-sub-mapper", "oidc-address-mapper", "saml-user-property-mapper", "oidc-usermodel-property-mapper", "saml-role-list-mapper", "saml-user-attribute-mapper", "oidc-usermodel-attribute-mapper"]}},

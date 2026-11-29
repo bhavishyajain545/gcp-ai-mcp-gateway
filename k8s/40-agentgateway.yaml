@@ -17,7 +17,7 @@ metadata:
   name: agentgateway
   namespace: mcp
 spec:
-  replicas: 2
+  replicas: 1
   selector: {matchLabels: {app: agentgateway}}
   template:
     metadata:

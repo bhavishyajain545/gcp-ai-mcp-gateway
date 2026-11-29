@@ -10,3 +10,5 @@ demo/frames/
 demo/take*.log
 *.pem
 *.json.local
+demo/_login.log
+demo/measured.json

@@ -50,6 +50,15 @@ on every run, so a rebuild keeps the same alice/bob passwords, client secrets an
   with "Offline tokens not allowed for the user or client". List `default-roles-mcp` in every user's roles.
 - **Keycloak SSO hides the login form.** A second OAuth flow in the same browser profile skips straight to the callback;
   for a recording that should show the form, clear the `auth.<domain>` cookies first (the demo does).
+- **MCP sessions live in one gateway replica.** With two agentgateway pods behind the tunnel, Claude Code (several
+  connections per session) got `404 session not found` on the pod that had not seen its `initialize`; the drills never
+  did because one keep-alive connection sticks to one pod. One replica for now; for HA use agentgateway's stateless
+  mode (no stdio targets) or session affinity in front of it.
+- **"Full Scope Disabled" strips the roles.** Keycloak's default anonymous registration policies include "Full Scope
+  Disabled", so a dynamically registered client's tokens carry no `realm_access.roles`; the gateway then filters every
+  tool away ("the server exposed zero tools"). The realm template drops that policy (no `providerId: scope` component).
+- **Keycloak consent for registered clients.** Dynamically registered clients get a consent screen ("Grant access to
+  Claude Code (ops)"); the Yes button is `input[name=accept]` in the Keycloak 26 theme.
 - **Claude Code specifics.** `claude mcp login <name>` needs a console (not a pipe) and opens the default browser;
   non-interactive `claude -p` needs `--allowedTools "mcp__<name>__*"` or every tool is refused by permission.
 - **Autopilot nodes cannot pull from Artifact Registry by default.** The org policy strips the default compute

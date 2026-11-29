@@ -328,12 +328,15 @@ async def main() -> None:
                 await tab.keyboard.type(sec["ALICE_PASSWORD"], delay=45)
                 await asyncio.sleep(0.5)
                 await tab.click("#kc-login")
-                try:
-                    await tab.wait_for_selector("#kc-accept", timeout=5000)
-                    await asyncio.sleep(0.8)
-                    await tab.click("#kc-accept")
-                except Exception:
-                    pass
+                for _ in range(60):  # consent screen for the dynamically registered client: "Yes" = input[name=accept]
+                    if "localhost" in tab.url or "127.0.0.1" in tab.url:
+                        break
+                    btn = tab.locator("input[name=accept], #kc-accept, button:has-text('Yes')")
+                    if await btn.count() and await btn.first.is_visible():
+                        await asyncio.sleep(1.2)
+                        await btn.first.click()
+                        break
+                    await asyncio.sleep(0.5)
                 await tab.wait_for_url(lambda u: "localhost" in u or "127.0.0.1" in u, timeout=30000)
             except Exception as exc:
                 print("  ! keycloak sign-in:", type(exc).__name__, str(exc)[:100])
