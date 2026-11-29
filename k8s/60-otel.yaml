@@ -27,12 +27,23 @@ data:
     exporters:
       googlecloud:
         project: ${PROJECT_ID}
+      # project 2: the LLM gateway's access log over OTLP -> the ledger service -> Postgres (llm_access)
+      otlphttp/ledger:
+        endpoint: http://ledger.llm.svc.cluster.local:8000
+        encoding: json
+        compression: none
+        tls: {insecure: true}
+        retry_on_failure: {enabled: true, max_elapsed_time: 60s}
     service:
       pipelines:
         traces:
           receivers: [otlp]
           processors: [resourcedetection, batch]
           exporters: [googlecloud]
+        logs:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [otlphttp/ledger]
 ---
 apiVersion: v1
 kind: Service

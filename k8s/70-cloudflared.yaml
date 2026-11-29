@@ -27,6 +27,8 @@ data:
       originRequest: {connectTimeout: 30s, noHappyEyeballs: true}
     - hostname: chat.${DOMAIN}
       service: http://chat.llm.svc.cluster.local:8080
+    - hostname: ledger.${DOMAIN}
+      service: http://ledger.llm.svc.cluster.local:8000
     - service: http_status:404
 ---
 apiVersion: apps/v1
