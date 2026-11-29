@@ -2,46 +2,56 @@
   {
     "title": "Architecture",
     "start": 0.3,
-    "end": 61.31
+    "end": 53.32
   },
   {
     "title": "Connect",
-    "start": 62.66,
-    "end": 105.36
+    "start": 54.52,
+    "end": 97.23
   },
   {
     "title": "RBAC",
-    "start": 106.49,
-    "end": 137.95
+    "start": 98.4,
+    "end": 129.86
   },
   {
     "title": "PII",
-    "start": 139.06,
-    "end": 162.17
+    "start": 131.05,
+    "end": 154.17
   },
   {
-    "title": "Approval",
-    "start": 163.28,
-    "end": 199.65
+    "title": "Approval request",
+    "start": 154.77,
+    "end": 168.33
+  },
+  {
+    "title": "Approve in the console",
+    "start": 168.93,
+    "end": 183.86
+  },
+  {
+    "title": "Same call again",
+    "start": 184.74,
+    "end": 197.65
   },
   {
     "title": "Ledger",
-    "start": 200.25,
-    "end": 231.0
+    "start": 198.25,
+    "end": 229.0
   },
   {
     "title": "Platform",
-    "start": 232.09,
-    "end": 267.11
+    "start": 230.13,
+    "end": 265.14
   },
   {
     "title": "Latency",
-    "start": 268.18,
-    "end": 293.05
+    "start": 266.35,
+    "end": 291.22
   },
   {
     "title": "Wrap-up",
-    "start": 293.65,
-    "end": 322.13
+    "start": 291.82,
+    "end": 320.59
   }
 ]

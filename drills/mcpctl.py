@@ -49,6 +49,9 @@ def secret(name: str) -> str:
 
 
 def token(who: str) -> str:
+    cached = os.environ.get(f"{who.upper()}_TOKEN")  # a token minted earlier (demo scenes reuse one for a few calls)
+    if cached:
+        return cached
     url = f"{ISSUER}/protocol/openid-connect/token"
     if who == "ci":
         data = {"grant_type": "client_credentials", "client_id": "ci", "client_secret": secret("CI_CLIENT_SECRET")}
@@ -122,8 +125,11 @@ class Session:
         return self.rpc("tools/list").get("tools", [])
 
     def call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
-        names = {t["name"] for t in self.tools()}
-        full = name if name in names else next((t for t in names if t.endswith("_" + name)), name)
+        if name.startswith(("ops-db_", "ops-k8s_", "ops-cloud_", "github_")):
+            full = name  # already the gateway's prefixed name: no tools/list round trip
+        else:
+            names = {t["name"] for t in self.tools()}
+            full = name if name in names else next((t for t in names if t.endswith("_" + name)), name)
         res = self.rpc("tools/call", {"name": full, "arguments": args})
         text = "\n".join(c.get("text", "") for c in res.get("content", []) if isinstance(c, dict))
         return text, bool(res.get("isError"))

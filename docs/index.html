@@ -29,12 +29,12 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;pa
 
 <h2>Measured on the recorded run</h2>
 <div class="grid">
-<div class="card"><div class="n">KPI_OAUTH</div><div class="l">from <code>claude mcp add</code> to the first tool answer, including the browser sign-in</div></div>
-<div class="card"><div class="n">KPI_RBAC</div><div class="l">servers touched when a plain user calls a destructive tool (refused at the door, tool hidden from tools/list)</div></div>
-<div class="card"><div class="n">KPI_APPROVAL</div><div class="l">request → admin approval → executed, same call, nothing retried blindly</div></div>
-<div class="card"><div class="n">KPI_LATENCY</div><div class="l">p50 / p95 of a cheap tool call through Cloudflare → tunnel → gateway → server</div></div>
-<div class="card"><div class="n">KPI_PII</div><div class="l">personal values masked before the model saw them in the recorded calls</div></div>
-<div class="card"><div class="n">KPI_AUDIT</div><div class="l">ledger rows vs tools/call rows in the gateway's BigQuery log</div></div>
+<div class="card"><div class="n">19 s + 19 s</div><div class="l">from <code>claude mcp add</code> to the first tool answer, including the browser sign-in</div></div>
+<div class="card"><div class="n">0</div><div class="l">servers touched when a plain user calls a destructive tool (refused at the door, tool hidden from tools/list)</div></div>
+<div class="card"><div class="n">37 s</div><div class="l">request → admin approval → executed, same call, nothing retried blindly</div></div>
+<div class="card"><div class="n">52 / 265 ms</div><div class="l">p50 / p95 of a cheap tool call through Cloudflare → tunnel → gateway → server</div></div>
+<div class="card"><div class="n">168</div><div class="l">personal values masked before the model saw them in the recorded calls</div></div>
+<div class="card"><div class="n">721 / 504</div><div class="l">ledger rows (Postgres) vs tools/call rows in the gateway's BigQuery log, which lands a few minutes behind</div></div>
 </div>
 
 <h2>How it works</h2>

@@ -202,7 +202,8 @@ class Demo:
         # Leave any CSP/Trusted-Types page (e.g. the Cloud console) before writing our own document.
         # A plain goto once hung for 30 s and cost a whole scene; wait only for commit and never let it abort.
         try:
-            await self.page.goto("about:blank", wait_until="commit", timeout=8000)
+            # a dark blank page instead of about:blank: the white commit frame used to flash between scenes
+            await self.page.goto("data:text/html,<html style='background:%23070b16'></html>", wait_until="commit", timeout=8000)
         except Exception as exc:
             print(f"  ! about:blank: {type(exc).__name__}; waiting for the late navigation")
             try:

@@ -61,11 +61,11 @@ Claude Desktop / Cursor: add a custom connector with the same URL; the browser s
 
 | | |
 |---|---|
-| OAuth sign-in → first tool call | RESULT_OAUTH |
-| Destructive tool, plain user | RESULT_RBAC |
-| Approval round-trip | RESULT_APPROVAL |
-| Tool call through the door | RESULT_LATENCY |
-| PII masked / ledger completeness | RESULT_AUDIT |
+| OAuth sign-in → first tool call | **19 s** from `claude mcp login` to the token (Keycloak form + consent in the browser), **19 s** more to the first answer from `claude -p` through the door, recorded as alice in the ledger |
+| Destructive tool, plain user | **0 servers** involved: bob's `tools/list` has 33 tools (alice: 37), the four destructive ones are absent and a call to one is refused by the gateway |
+| Approval round-trip | **37 s** from the first call (parked as a request) through the console approval to the executed second call, same arguments |
+| Tool call through the door | in-cluster p50 **52 ms** / p95 265 ms through the gateway vs ~45 ms straight to the server (≈ **7 ms** of identity + CEL + headers + tracing in the recorded run; 20–35 ms in earlier runs of the same drill); ~912 ms p50 from a laptop in India via Cloudflare |
+| PII masked / ledger completeness | **168** personal values masked in the recorded calls; **721** ledger rows (Postgres) next to **504** `tools/call` rows in the gateway's BigQuery log (the log sink lands a few minutes behind the ledger, so the gateway count trails) |
 
 ## What is where
 

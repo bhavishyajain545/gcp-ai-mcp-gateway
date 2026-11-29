@@ -35,9 +35,12 @@ for p in os.environ.get("DEMO_EXTRA_PATH", "").split(os.pathsep):
 os.chdir(ROOT)
 
 
+ENV_EXTRA = ""  # exported into every WSL call once the secrets are known (saves a gcloud round trip per mcpctl call)
+
+
 def wsl(cmd: str, timeout: int = 600) -> str:
     root = "/mnt/" + ROOT.drive[0].lower() + ROOT.as_posix()[2:]
-    full = f"source ~/.gcp-env.sh 2>/dev/null; cd {root}; export PY={PY}; {cmd}"
+    full = f"source ~/.gcp-env.sh 2>/dev/null; cd {root}; export PY={PY}; {ENV_EXTRA} {cmd}"
     try:
         r = subprocess.run(["wsl", "-e", "bash", "-c", full], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return (r.stdout + r.stderr).strip()
@@ -147,10 +150,17 @@ NARRATION = {
         "The model should get answers, not personal data. Bob asks for customer rows; the server answers; the redactor masks e-mail, phone, PAN and card numbers before the text leaves the server, and "
         "counts what it masked. The database still holds the real values, as the query from inside the cluster shows. The masks are a column in the ledger, so the number is not a claim, it is a count."
     ),
-    "approval": (
-        "Third check, the human. Alice asks for a rolling restart of a deployment. The tool is destructive, so the server parks the exact call as a request and tells the model to wait. The console shows "
-        "it to the admins; I approve it there. The same call, with the same arguments, now executes once, and the approval is consumed. A different argument would be a different request. The seconds from "
-        "request to execution are printed, and they are the real ones."
+    "approval_a": (
+        "Third check, the human. Alice asks for a rolling restart of a deployment. The tool is destructive, so the server parks the exact call as a request, with its arguments, and tells the "
+        "model to wait instead of retrying."
+    ),
+    "approval_b": (
+        "The console shows the request to the admins exactly as it was sent: who, which tool, which arguments. I approve it here. A different argument would have been a different request, and "
+        "a denial is recorded the same way."
+    ),
+    "approval_c": (
+        "The same call, with the same arguments, now executes once, and the approval is consumed. The seconds from the first call to the execution are printed, and they are the real ones, "
+        "including the human."
     ),
     "ledger": (
         "Fourth check, the record. The console reads the servers' ledger: calls by decision, by tool, by user, the latency percentiles, the masks, the approvals and how long they waited. Next to it, the "
@@ -181,6 +191,8 @@ async def main() -> None:
     await demo.prepare(*NARRATION.values())
     alen = {k: (await demo._tts(v))[1] for k, v in NARRATION.items()}
     sec = secrets()
+    global ENV_EXTRA
+    ENV_EXTRA = f"export ALICE_PASSWORD='{sec['ALICE_PASSWORD']}' BOB_PASSWORD='{sec['BOB_PASSWORD']}' CI_CLIENT_SECRET='{sec['CI_CLIENT_SECRET']}';"
     measured: dict[str, str] = {}
 
     t0 = time.time()
@@ -247,7 +259,7 @@ async def main() -> None:
             tok = win(f"gcloud secrets versions access latest --secret headlamp-token --project {PROJECT}").strip().splitlines()[-1]
             await headlamp_tab.wait_for_selector("[role=dialog] input", timeout=20000)
             await headlamp_tab.fill("[role=dialog] input", tok)
-            await headlamp_tab.press("[role=dialog] input", "Enter")
+            await headlamp_tab.locator("[role=dialog] button", has_text="Authenticate").click()
             await asyncio.sleep(4)
             await headlamp_tab.goto(f"https://headlamp.{DOMAIN}/c/main/pods?namespace=mcp", wait_until="commit")
         except Exception as exc:
@@ -261,8 +273,10 @@ async def main() -> None:
         await page.bring_to_front()
         await page.goto((ROOT / "docs" / "architecture.html").as_uri(), wait_until="commit")
         await page.wait_for_selector(".wrap", timeout=15000)
-        await page.evaluate("(m) => { if (m.length) m.forEach((t,i) => { const el = document.getElementById('m'+(i+1)); if (el) el.textContent = t; }); document.body.style.zoom = '1.27'; }",
-                            list(measured.values()))
+        order = ["oauth", "approval", "latency", "laptop", "audit"]
+        pending = {"oauth": "OAuth sign-in → first tool call: measured live in a minute", "approval": "approval round-trip: measured live in a minute"}
+        shown = [measured.get(k) or pending.get(k, "") for k in order]
+        await page.evaluate("(m) => { m.forEach((t,i) => { const el = document.getElementById('m'+(i+1)); if (el) el.textContent = t; }); document.body.style.zoom = '1.27'; }", shown)
         n0 = len(demo._frames)
         for _ in range(6):
             await page.evaluate(NUDGE)
@@ -385,41 +399,63 @@ async def main() -> None:
         await replay(page, [("drills/pii.sh", drills["pii"])], spread=alen["pii"] * 0.4, hold=3.0)
     await demo.scene("PII", NARRATION["pii"], s4, hold=1.0)
 
-    # ---- 5 approval (live) ----
+    # ---- 5 approval (live, three short scenes so nothing is cut as dead air) ----
     await demo.terminal("Check 3 · approval: a destructive tool waits for a human", [])
     await asyncio.sleep(0.6)
+    approval = {"t0": 0.0, "id": "", "first": ""}
+    # the live calls run on Windows Python with a token minted now: no WSL cold start, no extra Keycloak round trip
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT / "drills"))
+    import mcpctl as _mcpctl
+    os.environ["ALICE_PASSWORD"] = sec["ALICE_PASSWORD"]
+    os.environ["ALICE_TOKEN"] = _mcpctl.token("alice")
+    CALL = 'python drills/mcpctl.py call --as alice ops-k8s_restart_deployment namespace=demo-apps name=shop-web'
 
-    async def s5():
-        t_req = time.time()
+    async def s5a():
+        approval["t0"] = time.time()
+        task = asyncio.create_task(asyncio.to_thread(win, CALL))
         await type_cmd(page, "mcpctl.py call --as alice restart_deployment namespace=demo-apps name=shop-web")
-        first = clean(wsl(f"{PY} drills/mcpctl.py call --as alice restart_deployment namespace=demo-apps name=shop-web 2>&1"))
+        first = clean(await task)
+        approval["first"] = first
         await page.evaluate("(o) => window.__output(o)", first)
-        aid = (re.search(r"A-[0-9a-f]{6}", first) or re.search(r"A-\w+", first))
-        aid = aid.group(0) if aid else ""
-        await asyncio.sleep(1.5)
-        if use_cdp and console_tab is not None:
-            await console_ready(console_tab, "Pending approvals")
+        m = re.search(r"A-[0-9a-f]{6}", first) or re.search(r"A-\w+", first)
+        approval["id"] = m.group(0) if m else ""
+        await asyncio.sleep(1.0)
+    await demo.scene("Approval request", NARRATION["approval_a"], s5a, hold=0.8)
+
+    aid = approval["id"]
+    if use_cdp and console_tab is not None:
+        await console_ready(console_tab, "Pending approvals")
+        try:
+            await console_tab.wait_for_selector(f"text={aid}", timeout=15000)
+        except Exception as exc:
+            print("  ! pending row not visible:", type(exc).__name__)
+
+        async def s5b():
             await demo.capture(console_tab)
+            await asyncio.sleep(3.0)
             try:
-                await console_tab.wait_for_selector(f"text={aid}", timeout=15000)
-                await asyncio.sleep(2.0)
                 row = console_tab.locator("tr", has_text=aid)
                 await row.locator("button", has_text="Approve").click()
                 await console_tab.wait_for_selector("text=approved", timeout=15000)
             except Exception as exc:
                 print("  ! console approve:", type(exc).__name__, str(exc)[:100])
-                wsl(f"{PY} drills/mcpctl.py approve --as alice {aid}")
-            await asyncio.sleep(2.5)
-            await demo.capture(page)
-        else:
-            wsl(f"{PY} drills/mcpctl.py approve --as alice {aid}")
+                win(f"python drills/mcpctl.py approve --as alice {aid}")
+            await asyncio.sleep(2.0)
+        await demo.scene("Approve in the console", NARRATION["approval_b"], s5b, hold=0.8)
+        await demo.capture(page)
+    else:
+        wsl(f"{PY} drills/mcpctl.py approve --as alice {aid}")
+
+    async def s5c():
+        task = asyncio.create_task(asyncio.to_thread(win, CALL))
         await type_cmd(page, "mcpctl.py call --as alice restart_deployment namespace=demo-apps name=shop-web   # same call again")
-        second = clean(wsl(f"{PY} drills/mcpctl.py call --as alice restart_deployment namespace=demo-apps name=shop-web 2>&1"))
-        loop_s = time.time() - t_req
+        second = clean(await task)
+        loop_s = time.time() - approval["t0"]
         measured["approval"] = f"approval round-trip (request → admin → executed): {loop_s:.0f} s"
-        await page.evaluate("(o) => window.__output(o)", f"{second}\n\n# request → approved in the console → executed: {loop_s:.1f} s")
-        await asyncio.sleep(3.0)
-    await demo.scene("Approval", NARRATION["approval"], s5, hold=1.0)
+        await page.evaluate("(o) => window.__output(o)", f"{second}\n\n# first call → approved in the console → executed: {loop_s:.1f} s")
+        await asyncio.sleep(1.5)
+    await demo.scene("Same call again", NARRATION["approval_c"], s5c, hold=1.0)
 
     # ---- 6 ledger: console dashboard, BigQuery, trace ----
     if use_cdp and console_tab is not None:
