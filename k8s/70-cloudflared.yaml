@@ -21,6 +21,12 @@ data:
       service: http://console.mcp.svc.cluster.local:8080
     - hostname: headlamp.${DOMAIN}
       service: http://headlamp.headlamp.svc.cluster.local:80
+    # project 2 (gcp-ai-llm-router): the LLM door and the ops-chat app
+    - hostname: llm.${DOMAIN}
+      service: http://llm-gateway.llm.svc.cluster.local:4000
+      originRequest: {connectTimeout: 30s, noHappyEyeballs: true}
+    - hostname: chat.${DOMAIN}
+      service: http://chat.llm.svc.cluster.local:8080
     - service: http_status:404
 ---
 apiVersion: apps/v1

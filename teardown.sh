@@ -13,7 +13,7 @@ if gcloud container clusters get-credentials ai-platform --region "$REGION" --pr
 fi
 echo "== cloudflare tunnel + dns"
 if [ -x "$CLOUDFLARED" ] && [ -f "$HOME/.cloudflared/cert.pem" ]; then
-  for h in mcp auth console headlamp; do
+  for h in mcp auth console headlamp llm chat; do
     $CLOUDFLARED tunnel route dns --overwrite-dns ai-platform "$h.$DOMAIN" >/dev/null 2>&1 || true   # make sure the record exists so we can find it
   done
   $CLOUDFLARED tunnel cleanup ai-platform >/dev/null 2>&1 || true

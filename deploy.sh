@@ -110,11 +110,11 @@ tunnel() {
   else
     k -n mcp get secret tunnel-credentials >/dev/null 2>&1 || { echo "no credentials file $CRED and no secret: delete the tunnel and re-run"; exit 1; }
   fi
-  for h in mcp auth console headlamp; do $CLOUDFLARED tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$h.$DOMAIN" 2>&1 | grep -oE "(Added|already) .*|.*CNAME.*" | tail -1 || true; done
+  for h in mcp auth console headlamp llm chat; do $CLOUDFLARED tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$h.$DOMAIN" 2>&1 | grep -oE "(Added|already) .*|.*CNAME.*" | tail -1 || true; done
   export TUNNEL_CONFIG_SHA="$(envsubst "$SUB_VARS" < k8s/70-cloudflared.yaml | sha256sum | cut -c1-16)"
   apply_tpl k8s/70-cloudflared.yaml >/dev/null
   k -n mcp rollout status deploy/cloudflared --timeout=5m
-  echo "tunnel $TID -> mcp/auth/console/headlamp.$DOMAIN"
+  echo "tunnel $TID -> mcp/auth/console/headlamp/llm/chat.$DOMAIN"
 }
 
 # Cluster UI. Rancher cannot run on GKE Autopilot (its leader election creates a Lease in kube-system, which Autopilot's
