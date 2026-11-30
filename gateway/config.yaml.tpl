@@ -46,6 +46,7 @@ routes:
         stdio:
           cmd: /usr/local/bin/github-mcp-server
           args: ["stdio", "--read-only", "--toolsets", "repos,issues,pull_requests"]
+      # @@HUB_TARGET@@  (project 3, n8n hub: inserted by deploy.sh only when the hub is deployed)
   policies:
     cors:
       allowOrigins: ["*"]

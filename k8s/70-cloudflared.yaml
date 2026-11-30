@@ -29,6 +29,12 @@ data:
       service: http://chat.llm.svc.cluster.local:8080
     - hostname: ledger.${DOMAIN}
       service: http://ledger.llm.svc.cluster.local:8000
+    # project 3: n8n hub. Its MCP endpoint is for the gateway only (in-cluster); the public hostname never serves /mcp.
+    - hostname: n8n.${DOMAIN}
+      path: ^/mcp
+      service: http_status:404
+    - hostname: n8n.${DOMAIN}
+      service: http://n8n.n8n.svc.cluster.local:5678
     - service: http_status:404
 ---
 apiVersion: apps/v1

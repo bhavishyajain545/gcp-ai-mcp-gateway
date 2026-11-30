@@ -86,12 +86,32 @@ apps() {
   say "apps: MCP servers, agentgateway, console (images $IMAGE_TAG)"
   secrets
   apply_tpl k8s/30-mcp-servers.yaml >/dev/null
-  envsubst '${DOMAIN}' < gateway/config.yaml.tpl > /tmp/agentgateway.yaml
-  export CONFIG_SHA="$(sha256sum /tmp/agentgateway.yaml | cut -c1-16)"
-  k -n mcp create configmap agentgateway-config --dry-run=client -o yaml --from-file=config.yaml=/tmp/agentgateway.yaml | k apply -f - >/dev/null
+  gateway_config
   apply_tpl k8s/40-agentgateway.yaml >/dev/null
   apply_tpl k8s/50-console.yaml >/dev/null
   for d in ops-db ops-k8s ops-cloud agentgateway console; do k -n mcp rollout status deploy/$d --timeout=10m; done
+}
+
+# Render the gateway config into a Secret (it may carry the hub's token). The n8n hub (project 3) is added as target
+# `hub` only when it is deployed; its token comes from HUB_MCP_TOKEN or platform-secrets.N8N_MCP_TOKEN.
+gateway_config() {
+  local tok="${HUB_MCP_TOKEN:-}"
+  if [ -z "$tok" ] && k -n n8n get svc n8n >/dev/null 2>&1; then
+    tok="$(gcloud secrets versions access latest --secret platform-secrets --project "$PROJECT_ID" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("N8N_MCP_TOKEN",""))')"
+  fi
+  envsubst '${DOMAIN}' < gateway/config.yaml.tpl | HUB_TOKEN="$tok" python3 gateway/render.py > /tmp/agentgateway.yaml
+  export CONFIG_SHA="$(sha256sum /tmp/agentgateway.yaml | cut -c1-16)"
+  k -n mcp delete configmap agentgateway-config --ignore-not-found >/dev/null
+  k -n mcp create secret generic agentgateway-config --dry-run=client -o yaml --from-file=config.yaml=/tmp/agentgateway.yaml | k apply -f - >/dev/null
+  rm -f /tmp/agentgateway.yaml
+  echo "gateway config: targets ops-db ops-k8s ops-cloud github$([ -n "$tok" ] && echo ' hub')"
+}
+
+gateway() {
+  say "gateway config"
+  gateway_config
+  apply_tpl k8s/40-agentgateway.yaml >/dev/null
+  k -n mcp rollout status deploy/agentgateway --timeout=5m
 }
 
 tunnel() {
@@ -110,11 +130,11 @@ tunnel() {
   else
     k -n mcp get secret tunnel-credentials >/dev/null 2>&1 || { echo "no credentials file $CRED and no secret: delete the tunnel and re-run"; exit 1; }
   fi
-  for h in mcp auth console headlamp llm chat ledger; do $CLOUDFLARED tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$h.$DOMAIN" 2>&1 | grep -oE "(Added|already) .*|.*CNAME.*" | tail -1 || true; done
+  for h in mcp auth console headlamp llm chat ledger n8n; do $CLOUDFLARED tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$h.$DOMAIN" 2>&1 | grep -oE "(Added|already) .*|.*CNAME.*" | tail -1 || true; done
   export TUNNEL_CONFIG_SHA="$(envsubst "$SUB_VARS" < k8s/70-cloudflared.yaml | sha256sum | cut -c1-16)"
   apply_tpl k8s/70-cloudflared.yaml >/dev/null
   k -n mcp rollout status deploy/cloudflared --timeout=5m
-  echo "tunnel $TID -> mcp/auth/console/headlamp/llm/chat/ledger.$DOMAIN"
+  echo "tunnel $TID -> mcp/auth/console/headlamp/llm/chat/ledger/n8n.$DOMAIN"
 }
 
 # Cluster UI. Rancher cannot run on GKE Autopilot (its leader election creates a Lease in kube-system, which Autopilot's
@@ -147,6 +167,7 @@ case "$MODE" in
   images)   images "${2:-}" ; creds; apps ;;
   apps)     creds; apps ;;
   tunnel)   creds; tunnel ;;
+  gateway)  creds; gateway ;;
   headlamp) creds; headlamp ;;
   full)
     say "terraform"
