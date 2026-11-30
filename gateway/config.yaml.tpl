@@ -32,6 +32,8 @@ routes:
       pathPrefix: /.well-known/
   backends:
   - mcp:
+      # one target down (e.g. the n8n hub restarting) must not take every tool down: its tools drop out of the list
+      failureMode: failOpen
       targets:
       - name: ops-db
         mcp:

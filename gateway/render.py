@@ -15,6 +15,8 @@ if tok:
         "        mcp:\n"
         "          host: http://n8n.n8n.svc.cluster.local:5678/mcp/hub\n"
         "        policies:\n"
+        "          tcp:\n"
+        "            connectTimeout: 3s   # with failOpen: a hub that is down drops out of tools/list fast\n"
         "          requestHeaderModifier:\n"
         "            add:\n"
         f'              x-hub-token: "{tok}"\n'
