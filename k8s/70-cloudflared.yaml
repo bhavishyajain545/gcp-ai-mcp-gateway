@@ -29,6 +29,9 @@ data:
       service: http://chat.llm.svc.cluster.local:8080
     - hostname: ledger.${DOMAIN}
       service: http://ledger.llm.svc.cluster.local:8000
+    # project 4: incident copilot (UI + the Cloud Monitoring webhook)
+    - hostname: incident.${DOMAIN}
+      service: http://copilot.incident.svc.cluster.local:8080
     # project 3: n8n hub. Its MCP endpoint is for the gateway only (in-cluster); the public hostname never serves /mcp.
     - hostname: n8n.${DOMAIN}
       path: ^/mcp

@@ -10,7 +10,7 @@ from kubernetes import client, config
 
 from common import audited, guarded, serve
 
-mcp = FastMCP("ops-k8s", instructions="Kubernetes operations on the ai-platform cluster. Reads anywhere; restart_deployment and scale_deployment are destructive and need an admin approval.")
+mcp = FastMCP("ops-k8s", instructions="Kubernetes operations on the ai-platform cluster. Reads anywhere; restart_deployment, scale_deployment and rollback_deployment are destructive and need an admin approval.")
 WRITE_NAMESPACES = set(os.environ.get("WRITE_NAMESPACES", "demo-apps").split(","))
 
 try:
@@ -60,6 +60,30 @@ def recent_events(namespace: str = "demo-apps", limit: int = 20) -> str:
                         "message": e.message, "count": e.count} for e in evs[:limit]])
 
 
+def _revisions(namespace: str, name: str) -> list:
+    """ReplicaSets owned by the deployment, newest revision first."""
+    dep = apps.read_namespaced_deployment(name, namespace)
+    owned = [rs for rs in apps.list_namespaced_replica_set(namespace).items
+             if any(o.kind == "Deployment" and o.uid == dep.metadata.uid for o in (rs.metadata.owner_references or []))]
+    owned.sort(key=lambda rs: -int((rs.metadata.annotations or {}).get("deployment.kubernetes.io/revision", "0")))
+    return owned
+
+
+@mcp.tool
+@audited
+def rollout_history(namespace: str = "demo-apps", name: str = "shop-web", limit: int = 5) -> str:
+    """What changed: a deployment's revisions (newest first) with image, command, change-cause, time and replicas."""
+    out = []
+    for rs in _revisions(namespace, name)[:max(1, min(limit, 20))]:
+        c = rs.spec.template.spec.containers[0]
+        ann = rs.metadata.annotations or {}
+        out.append({"revision": int(ann.get("deployment.kubernetes.io/revision", "0")), "image": c.image,
+                    "command": " ".join((c.command or []) + (c.args or [])) or None,
+                    "change_cause": ann.get("kubernetes.io/change-cause"), "created": rs.metadata.creation_timestamp.isoformat(),
+                    "replicas": rs.status.replicas or 0, "ready": rs.status.ready_replicas or 0})
+    return json.dumps(out)
+
+
 def _writable(namespace: str) -> None:
     if namespace not in WRITE_NAMESPACES:
         raise PermissionError(f"writes are limited to {sorted(WRITE_NAMESPACES)}; {namespace} is read-only for this server")
@@ -83,6 +107,33 @@ def scale_deployment(namespace: str, name: str, replicas: int) -> str:
     replicas = max(0, min(int(replicas), 10))
     apps.patch_namespaced_deployment_scale(name, namespace, {"spec": {"replicas": replicas}})
     return f"{namespace}/{name} scaled to {replicas}"
+
+
+@mcp.tool
+@guarded
+def rollback_deployment(namespace: str, name: str, to_revision: int = 0) -> str:
+    """Roll a deployment back to an earlier revision (default: the previous one), like `kubectl rollout undo`
+    (destructive: needs an admin approval)."""
+    _writable(namespace)
+    revs = _revisions(namespace, name)
+    if len(revs) < 2:
+        raise ValueError(f"{namespace}/{name} has no earlier revision to roll back to")
+    current = int((revs[0].metadata.annotations or {}).get("deployment.kubernetes.io/revision", "0"))
+    if to_revision:
+        target = next((rs for rs in revs if int((rs.metadata.annotations or {}).get("deployment.kubernetes.io/revision", "0")) == int(to_revision)), None)
+        if target is None:
+            raise ValueError(f"revision {to_revision} not found")
+    else:
+        target = revs[1]
+    tmpl = client.ApiClient().sanitize_for_serialization(target.spec.template)
+    tmpl.get("metadata", {}).get("labels", {}).pop("pod-template-hash", None)
+    rev = int((target.metadata.annotations or {}).get("deployment.kubernetes.io/revision", "0"))
+    # Replace the whole pod template (a JSON patch, like `kubectl rollout undo`): a merge patch would keep fields the
+    # bad revision added and the good one simply lacks (e.g. a new `command`).
+    apps.patch_namespaced_deployment(name, namespace, [{"op": "replace", "path": "/spec/template", "value": tmpl}])
+    apps.patch_namespaced_deployment(name, namespace, {"metadata": {"annotations": {
+        "kubernetes.io/change-cause": f"rollback from revision {current} to {rev} (approved)"}}})
+    return f"{namespace}/{name} rolled back from revision {current} to the template of revision {rev} ({tmpl['spec']['containers'][0].get('image')})"
 
 
 if __name__ == "__main__":

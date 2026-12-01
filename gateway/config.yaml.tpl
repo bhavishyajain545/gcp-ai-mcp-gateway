@@ -73,9 +73,11 @@ routes:
     mcpAuthorization:
       rules:
       # read tools: anyone with a platform role
-      - '("mcp-user" in jwt.realm_access.roles || "mcp-admin" in jwt.realm_access.roles) && !(mcp.tool.name in ["run_migration", "restart_deployment", "scale_deployment", "stop_instance"])'
+      - '("mcp-user" in jwt.realm_access.roles || "mcp-admin" in jwt.realm_access.roles) && !(mcp.tool.name in ["run_migration", "restart_deployment", "scale_deployment", "rollback_deployment", "stop_instance"])'
       # destructive tools: admins only (and the server still asks for an approval)
-      - '"mcp-admin" in jwt.realm_access.roles && mcp.tool.name in ["run_migration", "restart_deployment", "scale_deployment", "stop_instance"]'
+      - '"mcp-admin" in jwt.realm_access.roles && mcp.tool.name in ["run_migration", "restart_deployment", "scale_deployment", "rollback_deployment", "stop_instance"]'
+      # the incident copilot (project 4): may request only a restart or a rollback; a human still approves each one
+      - '"mcp-remediator" in jwt.realm_access.roles && mcp.tool.name in ["restart_deployment", "rollback_deployment"]'
     transformations:
       request:
         add:

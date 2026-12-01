@@ -52,7 +52,8 @@
   "roles": {
     "realm": [
       {"name": "mcp-user", "description": "May call read tools through the gateway"},
-      {"name": "mcp-admin", "description": "May call destructive tools (still behind an approval) and approve requests in the console"}
+      {"name": "mcp-admin", "description": "May call destructive tools (still behind an approval) and approve requests in the console"},
+      {"name": "mcp-remediator", "description": "Service role of the incident copilot: may request restart_deployment and rollback_deployment (each still needs an admin approval)"}
     ]
   },
   "users": [
