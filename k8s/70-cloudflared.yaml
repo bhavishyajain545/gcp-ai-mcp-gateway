@@ -29,6 +29,11 @@ data:
       service: http://chat.llm.svc.cluster.local:8080
     - hostname: ledger.${DOMAIN}
       service: http://ledger.llm.svc.cluster.local:8000
+    # project 5: refund desk (Temporal + A2A) and the Temporal Web UI (Keycloak sign-in)
+    - hostname: refunds.${DOMAIN}
+      service: http://desk.refunds.svc.cluster.local:8080
+    - hostname: temporal.${DOMAIN}
+      service: http://temporal-web.temporal.svc.cluster.local:8080
     # project 4: incident copilot (UI + the Cloud Monitoring webhook)
     - hostname: incident.${DOMAIN}
       service: http://copilot.incident.svc.cluster.local:8080
