@@ -1,9 +1,11 @@
 # MCP gateway with identity: one door, four checks, every call on the record
 
+> **Live environment: offline.** The cluster behind this project has been cleaned up; the narrated demo and the docs show it running, and [REBUILD.md](REBUILD.md) recreates it on your own domain.
+
 [![architecture](docs/architecture.png)](demo/demo.mp4)
 
 Every MCP client in the company (Claude Code, Claude Desktop, n8n, CI) talks to **one endpoint**,
-`https://mcp.jainosoft.com/mcp`, and never to a server directly. Behind that door, [agentgateway](https://agentgateway.dev)
+`https://mcp.<your-domain>/mcp`, and never to a server directly. Behind that door, [agentgateway](https://agentgateway.dev)
 multiplexes four MCP servers (three in-house FastMCP servers for the database, the cluster and the cloud project, plus
 GitHub's official server) and puts four checks in front of them:
 
@@ -32,7 +34,7 @@ A keyless GitHub Actions workflow runs the unit tests and a **live conformance t
 ## Connect a client
 
 ```bash
-claude mcp add --transport http ops https://mcp.jainosoft.com/mcp     # then /mcp in Claude Code -> sign in as alice or bob
+claude mcp add --transport http ops https://mcp.<your-domain>/mcp     # then /mcp in Claude Code -> sign in as alice or bob
 ```
 
 Claude Desktop / Cursor: add a custom connector with the same URL; the browser sign-in is the same Keycloak page.
