@@ -29,6 +29,9 @@ data:
       service: http://chat.llm.svc.cluster.local:8080
     - hostname: ledger.${DOMAIN}
       service: http://ledger.llm.svc.cluster.local:8000
+    # project 7: LLMOps gate (UI + the CI API: evals and rollouts)
+    - hostname: gate.${DOMAIN}
+      service: http://gate.llmops.svc.cluster.local:8080
     # project 6: voice ops (WebSocket audio + UI, Keycloak sign-in)
     - hostname: voice.${DOMAIN}
       service: http://voice.voice.svc.cluster.local:8080
